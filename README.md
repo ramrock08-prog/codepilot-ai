@@ -77,6 +77,9 @@ wsl -d Ubuntu -- docker compose version
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Threat Model](docs/THREAT_MODEL.md)
+- [Database Design](docs/DATABASE_DESIGN.md)
+- [API Documentation](docs/API_DOCUMENTATION.md)
 - [Architecture Decision Records](docs/adr/README.md)
 - [Development log](docs/DEVELOPMENT_LOG.md)
 - [Documentation index](docs/README.md)
@@ -85,7 +88,8 @@ wsl -d Ubuntu -- docker compose version
 
 - No benchmark results yet.
 - No correctness or performance claims will be published without measured evidence.
-- The threat model and sandbox hardening plan are Phase 1 deliverables.
+- ADR-002 through ADR-005, the threat model, the database design and the API contract are **drafts awaiting review**.
+- The three Phase 1 validation spikes have not been run yet.
 - Nothing in this repository is production-ready.
 
 ## License

@@ -99,24 +99,37 @@ Failure at verification returns evidence to repair for a **bounded** number of a
 | L4 | Security re-scan and policy review | No new vulnerability or forbidden change |
 | L5 | Benchmark before/after (optional) | Measured performance claim |
 
-## 8. Key decisions
+## 8. Key decisions and design documents
 
-| Decision | Record |
-|---|---|
-| Modular monolith with isolated execution | [ADR-001](adr/0001-modular-monolith-with-isolated-execution.md) |
-| Postgres as source of truth and transactional outbox | Planned ADR-002 |
-| Sandbox isolation tiers and threat model | Planned ADR-003 |
-| Model Gateway and provider abstraction | Planned ADR-004 |
-| Evidence and verification result schema | Planned ADR-005 |
+| Decision | Record | Status |
+|---|---|---|
+| Modular monolith with isolated execution | [ADR-001](adr/0001-modular-monolith-with-isolated-execution.md) | Accepted |
+| Postgres as source of truth and transactional outbox | [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md) | Proposed |
+| Sandbox isolation tiers and execution boundary | [ADR-003](adr/0003-sandbox-isolation-tiers.md) | Proposed |
+| Model Gateway and provider abstraction | [ADR-004](adr/0004-model-gateway-and-provider-abstraction.md) | Proposed |
+| Evidence, findings and verification result model | [ADR-005](adr/0005-evidence-and-verification-model.md) | Proposed |
 
-## 9. Open questions for Phase 1
+Supporting Phase 1 documents:
 
-- Exact sandbox runtime for local development versus public multi-tenant deployment.
-- How to represent uncertainty and confidence without implying statistical rigour we do not have.
-- Dependency installation strategy for projects with native build steps.
+- [Threat Model](THREAT_MODEL.md) — assets, actors, trust boundaries, threat register and security gates.
+- [Database Design](DATABASE_DESIGN.md) — entity model, ERD, indexes, invariants and migration policy.
+- [API Documentation](API_DOCUMENTATION.md) — draft HTTP contract, errors, pagination, idempotency and SSE.
+
+## 9. Open questions
+
+Resolved in Phase 1:
+
+- Sandbox runtime by deployment stage → ADR-003 (Tier 0 Docker locally, Tier 1 gVisor for multi-tenant, Tier 2 microVM for hardened production).
+- How to represent confidence honestly → ADR-005 (evidence-based ordinal levels; model self-confidence is not displayed as calibrated).
+- Dependency installation with native build steps → ADR-003 (trusted fetcher + offline wheelhouse + builds inside the sandbox).
+
+Still open (to be measured or decided during implementation):
+
 - Which retrieval signals actually improve localisation, measured rather than assumed.
-- Minimum viable API contract for the dashboard and future CLI.
-- Data-retention policy for snapshots, logs and model prompts.
+- Default retention periods for snapshots, logs and model prompts/responses.
+- Exact approval policy for high-risk patches and whether a dedicated reviewer role is needed.
+- Snapshot-source API for self-hosted local paths and the Git provider/PR export design.
+- Retrieval/search technology: PostgreSQL full-text search first; `pgvector` only if evaluations justify it.
 
 ## 10. Environment constraints
 

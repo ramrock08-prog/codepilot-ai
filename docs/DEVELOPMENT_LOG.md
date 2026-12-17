@@ -38,9 +38,27 @@ Chronological record of engineering work, decisions and open questions. This is 
 - Minimum API contract for the dashboard and future CLI.
 - Which retrieval signals improve localisation, measured rather than assumed.
 
+### Phase 1 design completion (same day)
+
+Added to close the documentation gaps identified in the Task 1 review:
+
+- `ADR-002`: PostgreSQL as source of truth, run state machine, leases, idempotency and transactional outbox (Proposed).
+- `ADR-003`: sandbox isolation tiers (Tier 0 hardened Docker locally, Tier 1 gVisor for multi-tenant, Tier 2 microVM) and runner contract (Proposed).
+- `ADR-004`: Model Gateway, capability registry, task routing, tenant AI policy, structured outputs, budgets and caching (Proposed).
+- `ADR-005`: evidence, findings, root-cause confidence and deterministic verification verdict rules (Proposed).
+- `THREAT_MODEL.md`: assets, actors, trust boundaries, 17-threat register, prompt-injection and supply-chain controls, phase security gates, residual risks.
+- `DATABASE_DESIGN.md`: conventions, Mermaid ERD, table definitions, indexes, invariants, retention and migration policy.
+- `API_DOCUMENTATION.md`: draft v1 contract with auth, RFC 9457 errors, pagination, idempotency, SSE and examples.
+- Updated `ARCHITECTURE.md`, documentation index and ADR index.
+
+ADR-002 through ADR-005 are **Proposed** until the owner reviews them; they are marked Accepted only after review.
+
 ### Next
 
-- ADR-002: PostgreSQL as source of truth with transactional outbox.
-- ADR-003: sandbox isolation tiers and threat model.
-- Draft `THREAT_MODEL.md`, the initial ERD and the API contract.
-- Run the three Phase 1 validation spikes.
+- Owner review and acceptance of ADR-002 through ADR-005.
+- Phase 1 validation spikes (throwaway code):
+  1. Tree-sitter parsing of a sample Python repository, including a file with syntax errors.
+  2. One deterministic analyser producing SARIF (Ruff) and a first look at normalisation.
+  3. Ollama structured-output reliability and latency on the local 4 GB GPU.
+- Mark spike results in this log and adjust ADR-003/004 if measurements contradict assumptions.
+- Then begin Phase 2: repository and development environment (uv, Python 3.12, Docker Compose for PostgreSQL and Valkey, pre-commit, CI).

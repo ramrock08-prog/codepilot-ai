@@ -6,12 +6,12 @@
 
 | Document | Purpose | Status |
 |---|---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System context, components, data flow and guiding principles | Draft |
-| [adr/](adr/README.md) | Architecture Decision Records and their rationale | Active |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System context, components, data flow and guiding principles | Draft (Phase 1) |
+| [adr/](adr/README.md) | Architecture Decision Records and their rationale | Active — ADR-001 accepted, ADR-002–005 proposed |
+| [THREAT_MODEL.md](THREAT_MODEL.md) | Threat model, trust boundaries and security controls | Draft v1 (Phase 1) |
+| [DATABASE_DESIGN.md](DATABASE_DESIGN.md) | Entity model, relationships, indexes and migration policy | Draft (Phase 1) |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | API contracts, errors, pagination, SSE and examples | Draft (Phase 1) |
 | [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) | Chronological record of work, decisions and open questions | Active |
-| THREAT_MODEL.md | Threat model and security boundaries | Planned (Phase 1) |
-| DATABASE_DESIGN.md | Entity model, relationships and migration policy | Planned (Phase 1) |
-| API_DOCUMENTATION.md | API contracts, errors and versioning | Planned (Phase 1) |
 | SECURITY.md | Security policy, disclosure process and controls | Planned |
 | TESTING.md | Test strategy, fixtures and quality gates | Planned (Phase 3) |
 | PERFORMANCE.md | Benchmark methodology and measured results | Planned (Phase 9) |
