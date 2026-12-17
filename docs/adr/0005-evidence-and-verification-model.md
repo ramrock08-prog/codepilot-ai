@@ -1,6 +1,6 @@
 # ADR-005: Evidence, findings and verification result model
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Deciders:** Ram Charan
 - **Related:** [ADR-002](0002-postgres-source-of-truth-and-outbox.md), [ADR-003](0003-sandbox-isolation-tiers.md), [ADR-004](0004-model-gateway-and-provider-abstraction.md), [Database Design](../DATABASE_DESIGN.md)
@@ -33,13 +33,13 @@ Core records:
 | `RootCause` | Causal explanation linked to a finding | `finding_id`, `summary`, `causal_chain` (ordered steps, each citing evidence IDs), `affected_components`, `reproduction`, `confidence_level`, `confidence_basis`, `alternatives_considered` |
 | `PatchProposal` | Minimal proposed change | `base_snapshot_id`, `diff` (unified diff artifact), `diff_hash`, `explanation`, `alternatives`, `risk_level`, `risk_reasons`, `status`, `model_call_id` |
 | `VerificationRun` | One attempt to verify a patch | `patch_id`, `verdict`, `verdict_reason`, `environment`, `coverage_before`, `coverage_after`, timestamps |
-| `VerificationCheck` | One executed check within a verification | `verification_id`, `level` (`L0`–`L5`), `name`, `status`, `command`, `exit_code`, `evidence_id`, `duration_ms` |
+| `VerificationCheck` | One executed check within a verification | `verification_id`, `level` (`L0`-`L5`), `name`, `status`, `command`, `exit_code`, `evidence_id`, `duration_ms` |
 | `BenchmarkResult` | Before/after performance measurement | `verification_id`, `metric`, `baseline_samples`, `patched_samples`, `summary_statistics`, `effect`, `significant`, `artifact_id` |
 | `Report` | Machine-readable summary of a run | counts, links to findings, root causes, patches, verification verdicts and benchmark results |
 
 ### 2. Evidence rules
 
-- **Evidence is append-only and immutable.** It is created by a deterministic tool, the sandbox or the orchestrator — never invented by a model.
+- **Evidence is append-only and immutable.** It is created by a deterministic tool, the sandbox or the orchestrator - never invented by a model.
 - **Locations are verifiable.** A code location records path, line range, symbol (if known) and content hash. Validators check that the path exists in the snapshot and that the hash matches.
 - **AI outputs cite evidence IDs from the supplied context.** The orchestrator rejects unknown IDs and fabricated locations. If the model needs more evidence, it must request an allowlisted tool; the tool result becomes a new evidence record.
 - **Tool outputs are preserved.** SARIF results, test logs, stack traces, exit codes and coverage reports are stored as artifacts with hashes; the database keeps metadata and references.
@@ -105,6 +105,24 @@ A verification failure is evidence for the repair step. Repair retries are bound
 - Evidence, run events and audit events are append-only. Corrections are new records, not edits.
 - Artifacts follow the tenant retention policy; verification and audit records retain their references even if large artifacts expire, with the expiry marked.
 
+### 8. Enforcement in PostgreSQL
+
+The verdict rules are enforced in two layers so that a software bug cannot silently produce an unsupported `verified` label:
+
+1. **Application service.** `compute_verdict(checks)` is the only producer of a verdict. It writes the `verifications` row, all `verification_checks` rows and the final verdict in one transaction and sets `finished_at` at the end. Verifications are append-only: a new attempt creates a new row. Checks are insert-only while the parent verification is unfinished; triggers reject `UPDATE`/`DELETE` on checks and reject inserts after `finished_at` is set.
+2. **Deferred constraint trigger (`verifications_verdict_guard`).** An `AFTER INSERT OR UPDATE` constraint trigger on `verifications`, declared `DEFERRABLE INITIALLY DEFERRED`, runs at `COMMIT` and inspects the verification's checks:
+
+| Verdict | Condition checked at commit |
+|---|---|
+| `verified` | At least one `passed` check with a non-null `evidence_id` exists at **each** of L0, L1, L2 and L4; no check has status `failed`; L2 is `passed` (not `not_applicable`); every L3 check is `passed` or `not_applicable` |
+| `partial` | L0, L1 and L4 each have a `passed` check with evidence; L2 has a `not_applicable` check with `details->>'reason' = 'no_existing_regression_suite'`; no check has status `failed`; `verdict_reason = 'no_existing_regression_suite'`; the L1 evidence comes from a check marked `details->>'origin' = 'generated'` |
+| `failed` | At least one check has status `failed`; a patch that does not apply is recorded as a failed L0 check with evidence |
+| `unverified`, `cancelled` | No passed-set requirement; the reason is recorded |
+
+A violation raises an exception and rolls back the transaction, so an invalid verdict can never be committed. The trigger is a backstop, not the source of business logic: the service still computes the verdict and the human-readable reason. Trigger logic and ADR-005 must change together.
+
+**Trade-off:** constraint triggers add write-path complexity and must be tested thoroughly. A table-driven integration suite will attempt raw SQL inserts for every verdict/check combination and assert that invalid states fail. If the trigger becomes too complex to maintain, the alternative is a stored procedure that owns verification insertion and verdict computation; that would supersede this part of the ADR. The database design records the same rules in `DATABASE_DESIGN.md`.
+
 ## Alternatives considered
 
 | Alternative | Why it was rejected |
@@ -129,7 +147,7 @@ A verification failure is evidence for the repair step. Repair retries are bound
 ### Negative
 
 - More tables, validators and contract tests than an unstructured design.
-- Strict verdict rules mean fewer "verified" patches on repositories with weak test suites — an intended trade-off.
+- Strict verdict rules mean fewer "verified" patches on repositories with weak test suites - an intended trade-off.
 - Schema evolution requires discipline and migrations.
 - Artifact retention and redaction add operational work.
 
@@ -143,13 +161,13 @@ A verification failure is evidence for the repair step. Repair retries are bound
 ## Validation
 
 - **Schema tests:** serialisation round-trips, unknown evidence IDs rejected, fabricated paths rejected, enum validation.
-- **Verdict tests:** table-driven cases for every combination of L0–L4 outcomes, including no-test repositories, flaky tests, patch-apply failure and cancellation; property test that `verified` always implies passed L0/L1/L2/L4 with evidence.
+- **Verdict tests:** table-driven cases for every combination of L0-L4 outcomes, including no-test repositories, flaky tests, patch-apply failure and cancellation; property test that `verified` always implies passed L0/L1/L2/L4 with evidence.
 - **Benchmark tests:** fixed sample distributions produce expected significance classifications; single-run results are never significant.
 - **Phase 8 evaluation:** verified-patch rate, regression rate and partial/unverified counts are computed directly from these records on benchmark v0.
 
 ## References
 
-- SARIF 2.1.0 specification — https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html
-- JSON Schema — https://json-schema.org/
-- Pydantic documentation — https://docs.pydantic.dev/
+- SARIF 2.1.0 specification - https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html
+- JSON Schema - https://json-schema.org/
+- Pydantic documentation - https://docs.pydantic.dev/
 - NIST SP 800-218, *Secure Software Development Framework*

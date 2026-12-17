@@ -1,9 +1,9 @@
 # ADR-004: Model Gateway and provider abstraction
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Deciders:** Ram Charan
-- **Related:** [ADR-001](0001-modular-monolith-with-isolated-execution.md), [ADR-002](0002-postgres-source-of-truth-and-outbox.md), [ADR-005](0005-evidence-and-verification-model.md), [Threat Model](../THREAT_MODEL.md)
+- **Related:** [ADR-001](0001-modular-monolith-with-isolated-execution.md), [ADR-002](0002-postgres-source-of-truth-and-outbox.md), [ADR-005](0005-evidence-and-verification-model.md), [Threat Model](../THREAT_MODEL.md), [Spikes](../SPIKES.md)
 
 ## Context
 
@@ -15,7 +15,7 @@ The environment and product impose constraints:
 - Free-tier hosted APIs may be used optionally, but their quotas, models and data-use policies can change without notice. Private code must not be sent to them by default.
 - Different providers expose different APIs, context limits, structured-output support and pricing.
 - Model calls are slow and can fail, rate-limit or return malformed output. Workflows must degrade honestly rather than fabricate results.
-- The platform must be model-independent: changing a model or provider should be configuration plus, at most, one adapter — never a workflow rewrite.
+- The platform must be model-independent: changing a model or provider should be configuration plus, at most, one adapter - never a workflow rewrite.
 
 ## Decision
 
@@ -25,8 +25,8 @@ All model access goes through a `ModelGateway` interface in the application laye
 
 Initial adapters (only as needed):
 
-- **Ollama** — local models, default provider.
-- **OpenAI-compatible HTTP** — covers many hosted and self-hosted endpoints, including free-tier services that expose a compatible API.
+- **Ollama** - local models, default provider.
+- **OpenAI-compatible HTTP** - covers many hosted and self-hosted endpoints, including free-tier services that expose a compatible API.
 - Additional native adapters (for example Gemini) only if a concrete need and an evaluation justify them.
 
 The gateway owns policy, routing, structured-output validation, retries, fallback, budgets, caching and telemetry. Individual workflows do not call provider SDKs directly.
@@ -55,9 +55,9 @@ Workflows request a **task profile**, not a model name. Profiles are versioned c
 | `triage` | Classify and prioritise findings, deduplicate descriptions | Medium |
 | `rca` | Root-cause synthesis from supplied evidence | High |
 | `repair` | Minimal patch generation with explanation and alternatives | High |
-| `test_gen` | Reproduction and edge-case tests | Medium–high |
-| `review` | Critique a diff for side effects and policy concerns | Medium–high |
-| `explain` | Human-readable explanations for the dashboard | Low–medium |
+| `test_gen` | Reproduction and edge-case tests | Medium-high |
+| `review` | Critique a diff for side effects and policy concerns | Medium-high |
+| `explain` | Human-readable explanations for the dashboard | Low-medium |
 
 A profile specifies an ordered chain of providers/models, generation parameters (temperature, seed, maximum output), timeout and schema. Profiles are stored in versioned configuration and overridable per tenant only within platform-allowed limits.
 
@@ -65,8 +65,8 @@ A profile specifies an ordered chain of providers/models, generation parameters 
 
 Each organisation has an AI provider policy:
 
-- `local_only` — **default**. External providers are blocked at the gateway; no code or prompt leaves the deployment.
-- `external_allowed` — an explicit allowlist of providers configured by an owner/admin, recorded in the audit log.
+- `local_only` - **default**. External providers are blocked at the gateway; no code or prompt leaves the deployment.
+- `external_allowed` - an explicit allowlist of providers configured by an owner/admin, recorded in the audit log.
 
 Before any external call, the gateway:
 
@@ -79,7 +79,7 @@ Caches are tenant-scoped. Identical prompts from different tenants never share a
 
 ### 5. Structured outputs only
 
-Every AI step declares a Pydantic model / JSON Schema. The gateway requests structured output when the provider supports it, parses and validates the result, and rejects anything that does not conform.
+Every AI step declares a Pydantic model / JSON Schema. The gateway requests structured output when the provider supports it, parses and validates the result, and rejects anything that does not conform. Providers with schema-constrained decoding (for example Ollama's `format` JSON-schema mode and comparable provider modes) are preferred; when only a loose JSON-object mode exists, validation and repair become more important and the model is less likely to be promoted to a default profile.
 
 - On validation failure, the gateway may make a bounded repair attempt (default: one or two) that includes the validation error.
 - If validation still fails, the gateway falls back to the next provider in the chain (if policy allows) or fails the step with `model_output_invalid`.
@@ -99,7 +99,7 @@ Prompts are versioned, code-reviewed files. System instructions are kept separat
 |---|---|
 | Timeouts | Per-call timeout, enforced by the gateway; no unbounded waits |
 | Transient errors (timeouts, 429, 5xx) | Exponential backoff with jitter; respect `Retry-After`; bounded attempts |
-| Fallback | To the next provider in the profile only for availability, timeout or invalid-output errors — never for policy or authorisation denials |
+| Fallback | To the next provider in the profile only for availability, timeout or invalid-output errors - never for policy or authorisation denials |
 | Circuit breaker | Per provider; opens after repeated failures and recovers gradually |
 | Budgets | Per-call token limits; per-step and per-run token, estimated-cost and wall-time caps; exceeding a cap stops the step with `budget_exceeded` |
 | Duplicate work | Response cache keyed by tenant + provider + model + prompt version + schema version + parameters + redacted input hash |
@@ -109,7 +109,7 @@ Prompts are versioned, code-reviewed files. System instructions are kept separat
 ### 8. Local-first model strategy
 
 - Default development and `local_only` deployments use small quantised models that fit the 4 GB GPU, with CPU fallback when necessary.
-- Candidate model families to evaluate on the benchmark subset include Qwen2.5-Coder 3B/7B, StarCoder2-3B, CodeLlama-7B and newer equivalents. Selection is by measured task success, schema validity and latency — not reputation.
+- Candidate model families to evaluate on the benchmark subset include Qwen2.5-Coder 3B/7B, StarCoder2-3B, CodeLlama-7B and newer equivalents. Selection is by measured task success, schema validity and latency - not reputation.
 - A model is not promoted to a default profile until it passes the evaluation gate on the versioned benchmark and schema-reliability tests.
 - No fine-tuning in v1. The priority is context quality, deterministic tools and verification, not training.
 
@@ -153,15 +153,15 @@ Prompts are versioned, code-reviewed files. System instructions are kept separat
 
 ## Validation
 
-- **Phase 1 spike:** send a small evidence-backed JSON schema to the locally installed model (and one candidate coder model if feasible) via Ollama; record validity rate, retries and latency.
+- **Phase 1 spike (completed 2026-12-18):** with Ollama 0.40.22 and `llama3.2:latest`, a schema-constrained evidence-backed RCA task returned **3/3 schema-valid** responses with identical content. Latency was 12.1 s on the cold first call and about 1.4 s on warm calls (204 prompt tokens, 49 output tokens). Details and raw output are in [Spikes](../SPIKES.md). This validates the schema plumbing only: one tiny task, three trials and a general-purpose model are not evidence of code-reasoning quality or general schema reliability. A larger schema matrix and code-specialised candidates remain an evaluation task before any model becomes a default.
 - **Phase 3/7 tests:** invalid output triggers a bounded repair attempt; fallback works; `local_only` blocks external providers; budgets stop a run; tenants never share cache entries; every call is recorded.
 - **Evaluation gate:** changing a default model or prompt requires a benchmark run with reported metrics; regressions block promotion.
 - Review at the end of Phase 8 with measured schema-validity and task-success data.
 
 ## References
 
-- Ollama documentation — https://ollama.com/
-- JSON Schema — https://json-schema.org/
-- Pydantic documentation — https://docs.pydantic.dev/
-- OWASP Top 10 for LLM Applications — https://genai.owasp.org/llm-top-10/
-- LiteLLM documentation — https://docs.litellm.ai/
+- Ollama documentation - https://ollama.com/
+- JSON Schema - https://json-schema.org/
+- Pydantic documentation - https://docs.pydantic.dev/
+- OWASP Top 10 for LLM Applications - https://genai.owasp.org/llm-top-10/
+- LiteLLM documentation - https://docs.litellm.ai/

@@ -1,6 +1,6 @@
 # CodePilot AI Architecture
 
-> **Status: Draft (Phase 1).** This document summarises the approved direction. Detailed decisions live in [ADRs](adr/README.md).
+> **Status: Phase 1 approved (2026-12-18).** This document summarises the agreed direction. Detailed decisions live in [ADRs](adr/README.md). Nothing described here is implemented yet; implementation phases are listed in section 11.
 
 ## 1. Mission
 
@@ -104,32 +104,58 @@ Failure at verification returns evidence to repair for a **bounded** number of a
 | Decision | Record | Status |
 |---|---|---|
 | Modular monolith with isolated execution | [ADR-001](adr/0001-modular-monolith-with-isolated-execution.md) | Accepted |
-| Postgres as source of truth and transactional outbox | [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md) | Proposed |
-| Sandbox isolation tiers and execution boundary | [ADR-003](adr/0003-sandbox-isolation-tiers.md) | Proposed |
-| Model Gateway and provider abstraction | [ADR-004](adr/0004-model-gateway-and-provider-abstraction.md) | Proposed |
-| Evidence, findings and verification result model | [ADR-005](adr/0005-evidence-and-verification-model.md) | Proposed |
+| Postgres as source of truth and transactional outbox | [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md) | Accepted |
+| Sandbox isolation tiers and execution boundary | [ADR-003](adr/0003-sandbox-isolation-tiers.md) | Accepted |
+| Model Gateway and provider abstraction | [ADR-004](adr/0004-model-gateway-and-provider-abstraction.md) | Accepted |
+| Evidence, findings and verification result model | [ADR-005](adr/0005-evidence-and-verification-model.md) | Accepted |
 
 Supporting Phase 1 documents:
 
-- [Threat Model](THREAT_MODEL.md) — assets, actors, trust boundaries, threat register and security gates.
-- [Database Design](DATABASE_DESIGN.md) — entity model, ERD, indexes, invariants and migration policy.
-- [API Documentation](API_DOCUMENTATION.md) — draft HTTP contract, errors, pagination, idempotency and SSE.
+- [Threat Model](THREAT_MODEL.md) - assets, actors, trust boundaries, threat register and security gates.
+- [Database Design](DATABASE_DESIGN.md) - entity model, ERD, indexes, invariants and migration policy.
+- [API Documentation](API_DOCUMENTATION.md) - draft HTTP contract, errors, pagination, idempotency and SSE.
 
 ## 9. Open questions
 
 Resolved in Phase 1:
 
-- Sandbox runtime by deployment stage → ADR-003 (Tier 0 Docker locally, Tier 1 gVisor for multi-tenant, Tier 2 microVM for hardened production).
-- How to represent confidence honestly → ADR-005 (evidence-based ordinal levels; model self-confidence is not displayed as calibrated).
-- Dependency installation with native build steps → ADR-003 (trusted fetcher + offline wheelhouse + builds inside the sandbox).
+- Sandbox runtime by deployment stage -> ADR-003 (Tier 0 Docker locally, Tier 1 gVisor for multi-tenant, Tier 2 microVM for hardened production).
+- How to represent confidence honestly -> ADR-005 (evidence-based ordinal levels; model self-confidence is not displayed as calibrated).
+- Dependency installation with native build steps -> ADR-003 (trusted fetcher + offline wheelhouse + builds inside the sandbox).
+- Sandbox job idempotency across worker crashes -> ADR-002 + ADR-003 (deterministic `job_id` reserved before submit; runner-local job registry).
+- Database enforcement of verdict rules -> ADR-005 section 8 (deferred constraint trigger plus append-only checks).
+- Approval policy, snapshot-source rules, SSE event contract and retention defaults -> API Documentation sections 2.4-2.5 and 6; Database Design section 7.
 
-Still open (to be measured or decided during implementation):
+Open until measured or implemented (not assumed):
 
-- Which retrieval signals actually improve localisation, measured rather than assumed.
-- Default retention periods for snapshots, logs and model prompts/responses.
-- Exact approval policy for high-risk patches and whether a dedicated reviewer role is needed.
-- Snapshot-source API for self-hosted local paths and the Git provider/PR export design.
-- Retrieval/search technology: PostgreSQL full-text search first; `pgvector` only if evaluations justify it.
+- **Retrieval signals:** baseline is call-graph neighbourhood + failing test/traceback + git blame + lexical search. Embeddings are added only if benchmark top-1/top-3 localisation improves enough to justify the cost. Metrics: localisation accuracy, context tokens, latency.
+- **Tier 1 validation:** gVisor must be installed and tested on a dedicated Linux runner host in Phase 12; WSL2 is not assumed to support it. No multi-tenant execution before that gate.
+- **Local model selection:** candidate 3B-7B code models are compared on the benchmark for task success, schema validity and latency on the 4 GB GPU.
+- **Git provider / pull-request export design:** required before any code leaves the platform; always after human approval (Phase 7+).
+- **Dedicated reviewer role:** the `strict` approval policy covers separation of duties for now; revisit if enterprise tenants ask for more granular review rules.
+- **Search technology:** PostgreSQL full-text search first; `pgvector` only if retrieval evaluations justify it.
+
+## 11. Implementation status (end of Phase 1)
+
+Nothing in this repository is implemented yet. Each planned control has an owning phase; threat-model controls are verified at their phase gates.
+
+| Area | Design source | Implementation phase |
+|---|---|---|
+| Repository skeleton, ADRs, threat model, ERD, API contract | This repository | Complete (Phase 1) |
+| Validation spikes (Tree-sitter, Ruff SARIF, Ollama schema) | [Spikes](SPIKES.md) | Complete (Phase 1, throwaway code) |
+| Dev environment, uv, Docker Compose (PostgreSQL, Valkey), CI | Architecture | Phase 2 |
+| Core backend, auth, tenancy, run state machine, outbox | ADR-001, ADR-002, API, DB design | Phase 3 |
+| Ingestion, indexing, repo map, context | Architecture | Phase 4 |
+| Static analysis adapters and SARIF normalisation | Architecture, ADR-005 | Phase 5 |
+| Root-cause workflow and Tier 0 sandbox runner | ADR-003, ADR-005 | Phase 6 |
+| AI repair workflow and Model Gateway | ADR-004 | Phase 7 |
+| Test generation and verification engine | ADR-005 | Phase 8 |
+| Optimisation and benchmarking | ADR-005 | Phase 9 |
+| Product security analysis features | Threat model, ADR-003 | Phase 10 |
+| Dashboard | API Documentation | Phase 11 |
+| Tier 1 (gVisor) / Tier 2 (microVM) hardening | ADR-003, Threat Model | Phase 12 |
+| Observability, CI/CD, deployment | Architecture | Phase 13 |
+| Performance and production readiness | All | Phase 14 |
 
 ## 10. Environment constraints
 

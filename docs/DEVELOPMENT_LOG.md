@@ -2,7 +2,7 @@
 
 Chronological record of engineering work, decisions and open questions. This is not a replacement for ADRs; it captures the day-to-day context around them.
 
-## 2026-12-18 — Phase 0/1 setup
+## 2026-12-18 - Phase 0/1 setup
 
 ### Environment
 
@@ -51,14 +51,33 @@ Added to close the documentation gaps identified in the Task 1 review:
 - `API_DOCUMENTATION.md`: draft v1 contract with auth, RFC 9457 errors, pagination, idempotency, SSE and examples.
 - Updated `ARCHITECTURE.md`, documentation index and ADR index.
 
-ADR-002 through ADR-005 are **Proposed** until the owner reviews them; they are marked Accepted only after review.
+ADR-002 through ADR-005 were initially marked **Proposed** pending owner review; they were accepted after caveat closure later the same day (see below).
+
+### Caveat closure and validation spikes (same day)
+
+The owner asked for the Phase 1 design caveats to be closed before moving on.
+
+Design updates:
+
+- **ADR-002:** dispatcher concurrency and duplicate-publish semantics; deterministic sandbox `job_id` reserved in `run_steps.external_ref` before submission; retry retrieves the existing job/result.
+- **ADR-003:** runner-local job registry and `job_id` idempotency; no silent downgrade to plain Docker for multi-tenant; Tier 1 (gVisor) explicitly untested on WSL2 and gated in Phase 12.
+- **ADR-004:** schema-constrained decoding preferred; Phase 1 spike evidence added.
+- **ADR-005:** PostgreSQL enforcement section: deferred constraint trigger `verifications_verdict_guard`, append-only checks, raw-SQL tests, verification immutability.
+- **DATABASE_DESIGN:** approval-policy columns, precise verification invariants, proposed retention defaults.
+- **API_DOCUMENTATION:** patch approval policy, snapshot source policy, final SSE event envelope and event names.
+- **ARCHITECTURE:** implementation status table; open questions reduced to empirical/implementation items.
+- ADR-002 to ADR-005 marked **Accepted** after owner go-ahead.
+
+Phase 1 validation spikes (throwaway code in git-ignored `tmp/phase1-spikes/`; full results in `docs/SPIKES.md`):
+
+1. **Tree-sitter 0.27.0 + tree-sitter-python 0.25.0:** parsed 4 sample Python files in 4.28 ms total; `broken.py` produced a partial tree with a missing `)` error node instead of crashing. Syntax-only; semantic resolution still needs `ast`/Pyright/Jedi, parent linking and deterministic source ordering.
+2. **Ruff 0.17.8 -> SARIF 2.1.0:** 6 results for the fixture. URIs are absolute `file:///F:/...` paths and `invalid-syntax` was emitted twice for one file. Normaliser must strip roots, decode URIs, reject out-of-snapshot paths, handle exit codes 0/1/2 and fingerprint duplicates.
+3. **Ollama 0.40.22 + llama3.2:latest:** 3/3 schema-valid structured outputs for one small RCA schema; cold 12.1 s, warm ~1.4 s; 204 prompt tokens, 49 output tokens. This validates the plumbing only - not code reasoning quality or general schema reliability. No default model selected.
+
+Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation on a dedicated host, local model selection, Git provider/PR export design. Listed in `ARCHITECTURE.md` section 9.
 
 ### Next
 
-- Owner review and acceptance of ADR-002 through ADR-005.
-- Phase 1 validation spikes (throwaway code):
-  1. Tree-sitter parsing of a sample Python repository, including a file with syntax errors.
-  2. One deterministic analyser producing SARIF (Ruff) and a first look at normalisation.
-  3. Ollama structured-output reliability and latency on the local 4 GB GPU.
-- Mark spike results in this log and adjust ADR-003/004 if measurements contradict assumptions.
-- Then begin Phase 2: repository and development environment (uv, Python 3.12, Docker Compose for PostgreSQL and Valkey, pre-commit, CI).
+- **Outstanding Phase 0 backlog:** dated competitive analysis and PRD in `docs/`, benchmark dataset v0 (30-50 Python bug tasks with fail-to-pass and pass-to-pass tests), metrics baseline plan. Required before Phases 5-8 evaluation claims.
+- **Phase 2:** development environment and repository setup - `uv` with Python 3.12 kept on F:, Docker Compose for PostgreSQL and Valkey, pre-commit, CI, configuration conventions.
+- **Phase 3:** core backend - FastAPI, auth/tenancy, core schema + Alembic, run state machine, outbox/worker.

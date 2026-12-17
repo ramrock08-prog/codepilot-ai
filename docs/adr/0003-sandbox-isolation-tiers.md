@@ -1,6 +1,6 @@
 # ADR-003: Sandbox isolation tiers and execution boundary
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Deciders:** Ram Charan
 - **Related:** [ADR-001](0001-modular-monolith-with-isolated-execution.md), [ADR-002](0002-postgres-source-of-truth-and-outbox.md), [Threat Model](../THREAT_MODEL.md)
@@ -26,11 +26,13 @@ We define **three isolation tiers** behind one stable runner contract. The tier 
 
 | Tier | Where it applies | Runtime | When it is acceptable |
 |---|---|---|---|
-| **Tier 0 — Local development** | Developer machine, single trusted user, self-owned repositories | Docker Engine (`runc`) with the hardening baseline below | Local development and demos only. Never exposed to other users or the public internet. |
-| **Tier 1 — Public beta / self-hosted multi-tenant default** | Dedicated Linux runner host(s) without cloud/database credentials | **gVisor (`runsc`)** runtime via Docker or containerd | Any execution of repositories from users other than the operator |
-| **Tier 2 — Hardened production / enterprise option** | Dedicated hosts with KVM, or a managed microVM service if data policy and cost allow | **Firecracker microVM** (or Kata Containers), one job per VM | Anonymous submissions, regulated tenants, or enterprise deployments that require VM-grade isolation |
+| **Tier 0 - Local development** | Developer machine, single trusted user, self-owned repositories | Docker Engine (`runc`) with the hardening baseline below | Local development and demos only. Never exposed to other users or the public internet. |
+| **Tier 1 - Public beta / self-hosted multi-tenant default** | Dedicated Linux runner host(s) without cloud/database credentials | **gVisor (`runsc`)** runtime via Docker or containerd | Any execution of repositories from users other than the operator |
+| **Tier 2 - Hardened production / enterprise option** | Dedicated hosts with KVM, or a managed microVM service if data policy and cost allow | **Firecracker microVM** (or Kata Containers), one job per VM | Anonymous submissions, regulated tenants, or enterprise deployments that require VM-grade isolation |
 
 Tier 0 is an explicit, documented risk acceptance for a single operator. Tier 1 is the **minimum** for multi-tenant exposure. Tier 2 is recommended once untrusted public submissions or stricter compliance requirements exist.
+
+**No silent downgrade:** if a host cannot run the selected tier (for example gVisor is unavailable on WSL2 or an unsupported kernel), it remains a Tier 0 host only. The platform must refuse multi-tenant execution rather than silently fall back to plain Docker.
 
 ### 1. Runner contract
 
@@ -59,6 +61,7 @@ The sandbox runner is a separate service with a narrow job API.
 - Enforces per-tenant concurrency and resource quotas decided by the control plane.
 - Writes an audit record for every job (who, what snapshot, limits, outcome, runtime).
 - One job per sandbox instance. Instances are destroyed after the job; they are never reused across runs or tenants.
+- **Job idempotency:** the runner keeps its own local job registry (for example embedded SQLite on the runner host, never the primary database), keyed by `job_id`. Re-submitting the same `job_id` with an identical request returns the existing job state or result; the same `job_id` with a different request is rejected with a conflict. Registry entries expire after a defined retention window. This is what lets a worker retry safely after a crash (ADR-002).
 
 ### 2. Hardening baseline (Tier 0 and the container layer of Tier 1/2)
 
@@ -164,10 +167,12 @@ Tier 1 and Tier 2 runners must pass the same suite on their production runtime. 
 - **Before any public multi-tenant deployment:** Tier 1 (gVisor) runner provisioned on a dedicated host with no cloud/DB credentials; isolation suite re-run.
 - **Enterprise/hostile tier:** evaluate Tier 2 microVM against cost, startup latency and data policy; record the decision in a superseding ADR.
 
+**Current validation status (Phase 1, 2026-12-18):** only Tier 0 infrastructure has been exercised on the development machine (Docker Engine `hello-world`). Tier 1 gVisor has **not** been tested inside WSL2 and is not assumed to work there; it must be installed and validated on the dedicated Linux runner host in Phase 12, including the hostile fixture suite. Tier 2 is an evaluation item, not a current capability. No multi-tenant execution may be enabled before the applicable tier passes its gate.
+
 ## References
 
-- gVisor documentation — https://gvisor.dev/docs/
-- Firecracker microVM — https://firecracker-microvm.github.io/
+- gVisor documentation - https://gvisor.dev/docs/
+- Firecracker microVM - https://firecracker-microvm.github.io/
 - NIST SP 800-190, *Application Container Security Guide*
-- OWASP Docker Security Cheat Sheet — https://cheatsheetseries.owasp.org/
-- Docker documentation, `docker run` security options — https://docs.docker.com/engine/reference/commandline/run/
+- OWASP Docker Security Cheat Sheet - https://cheatsheetseries.owasp.org/
+- Docker documentation, `docker run` security options - https://docs.docker.com/engine/reference/commandline/run/

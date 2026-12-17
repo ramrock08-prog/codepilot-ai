@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-18
 - **Deciders:** Ram Charan (project owner), architecture review
-- **Related:** Planned ADR-002 (PostgreSQL as source of truth), ADR-003 (sandbox isolation), ADR-004 (Model Gateway)
+- **Related:** [ADR-002](0002-postgres-source-of-truth-and-outbox.md), [ADR-003](0003-sandbox-isolation-tiers.md), [ADR-004](0004-model-gateway-and-provider-abstraction.md)
 
 ## Context
 
@@ -36,15 +36,15 @@ We will build **one repository and one Python codebase** with explicit module bo
 | `sandbox_runner` | Isolated execution service and its minimal client | Separate image; no database or model credentials |
 | `web` | React/TypeScript dashboard | Talks only to the API |
 
-The dependency rule is: `domain` ← `application` ← `infrastructure`/`api`/`workers`. There are no cycles. This is enforced initially by code review and later by an import-linter check in CI.
+The dependency rule is: `domain` <- `application` <- `infrastructure`/`api`/`workers`. There are no cycles. This is enforced initially by code review and later by an import-linter check in CI.
 
 ### 2. Runtime processes
 
-1. **API/control plane** — FastAPI under Uvicorn. Handles authentication, tenancy, validation, run creation, approvals, reporting and SSE. It never executes repository code.
-2. **Analysis workers** — Celery workers running the ingestion, indexing, static analysis, AI workflow, verification coordination and benchmarking steps. They call the sandbox through a narrow client interface.
-3. **Sandbox runner** — a separate service and image that receives a snapshot reference and a command specification, executes it in an ephemeral container or microVM, and returns logs, exit codes and bounded artifacts. It has **no database credentials, no object-store credentials and no model API keys**.
-4. **Frontend** — a static React build served by a reverse proxy or the API in development.
-5. **Infrastructure** — PostgreSQL, Valkey and object storage, run via Docker Compose in development and small self-hosted deployments.
+1. **API/control plane** - FastAPI under Uvicorn. Handles authentication, tenancy, validation, run creation, approvals, reporting and SSE. It never executes repository code.
+2. **Analysis workers** - Celery workers running the ingestion, indexing, static analysis, AI workflow, verification coordination and benchmarking steps. They call the sandbox through a narrow client interface.
+3. **Sandbox runner** - a separate service and image that receives a snapshot reference and a command specification, executes it in an ephemeral container or microVM, and returns logs, exit codes and bounded artifacts. It has **no database credentials, no object-store credentials and no model API keys**.
+4. **Frontend** - a static React build served by a reverse proxy or the API in development.
+5. **Infrastructure** - PostgreSQL, Valkey and object storage, run via Docker Compose in development and small self-hosted deployments.
 
 ### 3. State ownership
 
@@ -70,7 +70,7 @@ Every run has a `run_id` propagated through API requests, queue messages, worker
 
 | Alternative | Why it was rejected (for now) |
 |---|---|
-| **Microservices from day one** (separate ingestion, analysis, AI, verification services) | Distributed transactions and sagas for run state; service versioning; duplicated observability; harder local development and debugging; no measured scaling need; a small team cannot operate it well. It would slow learning without improving security — the sandbox is the actual security boundary and is isolated regardless. |
+| **Microservices from day one** (separate ingestion, analysis, AI, verification services) | Distributed transactions and sagas for run state; service versioning; duplicated observability; harder local development and debugging; no measured scaling need; a small team cannot operate it well. It would slow learning without improving security - the sandbox is the actual security boundary and is isolated regardless. |
 | **Single process** running API, workers and user code | Unacceptable security blast radius; a runaway test can starve the API; blocking work harms latency; one crash takes down everything; secrets would be exposed to generated code. |
 | **Serverless functions** for analysis and execution | Long-running jobs, cold starts, limited local-model access, weak control over sandboxing and filesystem, vendor lock-in, unpredictable cost, and difficult reproduction of repository environments. |
 | **Celery chains/chords as the workflow source of truth** | Workflow state becomes implicit in broker messages. A lost or duplicated message leaves runs stuck or half-complete; auditing and resuming become guesswork. |
@@ -129,9 +129,9 @@ Physical separation becomes justified when one of these is observed, not before:
 
 ## References
 
-- Martin Fowler, *MonolithFirst* — https://martinfowler.com/bliki/MonolithFirst.html
+- Martin Fowler, *MonolithFirst* - https://martinfowler.com/bliki/MonolithFirst.html
 - Sam Newman, *Monolith to Microservices* (O'Reilly)
-- C4 model for visualising architecture — https://c4model.com
-- The Twelve-Factor App — https://12factor.net
+- C4 model for visualising architecture - https://c4model.com
+- The Twelve-Factor App - https://12factor.net
 - NIST SP 800-190, *Application Container Security Guide*
-- gVisor documentation — https://gvisor.dev/docs/
+- gVisor documentation - https://gvisor.dev/docs/

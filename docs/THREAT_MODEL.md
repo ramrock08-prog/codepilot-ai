@@ -1,6 +1,6 @@
 # CodePilot AI Threat Model
 
-- **Status:** Draft v1 (Phase 1) — design controls are planned, not yet implemented
+- **Status:** Draft v1 (Phase 1) - design controls are planned, not yet implemented
 - **Owner:** Ram Charan
 - **Last updated:** 2026-12-18
 - **Related:** [ADR-001](adr/0001-modular-monolith-with-isolated-execution.md), [ADR-003](adr/0003-sandbox-isolation-tiers.md), [ADR-004](adr/0004-model-gateway-and-provider-abstraction.md), [ADR-005](adr/0005-evidence-and-verification-model.md)
@@ -65,13 +65,13 @@
 
 | Boundary | Key rule |
 |---|---|
-| B1 Browser ↔ API | Authenticate every request; validate input; CSRF protection; rate limits |
-| B2 API/workers ↔ data stores | Least-privilege database roles; tenant-scoped queries; no raw SQL from user input |
-| B3 Workers ↔ model providers | `local_only` default; allowlist for external; redact secrets; validate output |
-| B4 Workers ↔ sandbox runner | Signed/mTLS job requests; runner has no database or model credentials |
-| B5 Sandbox ↔ snapshot/network | Read-only snapshot copy; no host mounts; network disabled |
-| B6 Control plane ↔ package registry | Fetcher runs outside the untrusted sandbox; pinned hashes; allowlisted registry |
-| B7 Runner host ↔ other infrastructure | No cloud, database or model credentials on the runner host |
+| B1 Browser <-> API | Authenticate every request; validate input; CSRF protection; rate limits |
+| B2 API/workers <-> data stores | Least-privilege database roles; tenant-scoped queries; no raw SQL from user input |
+| B3 Workers <-> model providers | `local_only` default; allowlist for external; redact secrets; validate output |
+| B4 Workers <-> sandbox runner | Signed/mTLS job requests; runner has no database or model credentials |
+| B5 Sandbox <-> snapshot/network | Read-only snapshot copy; no host mounts; network disabled |
+| B6 Control plane <-> package registry | Fetcher runs outside the untrusted sandbox; pinned hashes; allowlisted registry |
+| B7 Runner host <-> other infrastructure | No cloud, database or model credentials on the runner host |
 
 ## 5. Threat register
 

@@ -1,6 +1,6 @@
 # CodePilot AI API Documentation
 
-- **Status:** Draft v1 contract (Phase 1) — not implemented yet
+- **Status:** Draft v1 contract (Phase 1) - not implemented yet
 - **Base path:** `/api/v1`
 - **Related:** [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md), [ADR-005](adr/0005-evidence-and-verification-model.md), [Database Design](DATABASE_DESIGN.md)
 
@@ -47,6 +47,29 @@ This document defines the HTTP contract between the dashboard/CLI and the contro
 Token scopes: `read`, `projects:write`, `runs:write`, `approvals:write`, `audit:read`. A token can never exceed the user's role.
 
 Cross-tenant resources return **404**, not 403, to avoid confirming existence. Unauthenticated requests return `401`.
+
+### 2.4 Patch approval policy
+
+- Every patch has a risk level (`low`, `medium`, `high`, `critical`) with recorded reasons.
+- **Automatic escalation:** any change to a protected path (CI workflows, dependency manifests or lockfiles, security configuration, deployment/infrastructure files) or any test deletion or skip raises the risk to at least `high`.
+- **Default `standard` policy:**
+  - `low`/`medium`: `member` or above may approve; the run creator may self-approve.
+  - `high`/`critical`: `admin` or `owner` is required. If the organisation has another owner/admin, the user who created the run may **not** approve it (separation of duties). If the creator is the only owner/admin (common in single-user self-hosting), self-approval is allowed and recorded with `self_approved: true` in the approval and the audit event.
+- **Optional `strict` project policy:** `high`/`critical` always requires a second, distinct `owner`/`admin`, even in a single-user deployment (so it blocks until another reviewer exists).
+- Tokens additionally need the `approvals:write` scope; `viewer` can never approve.
+- Decisions are final and append-only. A different outcome requires a new patch or run. The server records the policy and risk level that were evaluated at decision time.
+
+### 2.5 Snapshot source policy
+
+`POST /orgs/{org_id}/repositories/{repository_id}/snapshots` accepts exactly one source. Every source produces an immutable snapshot pinned to content:
+
+| Source | Request body | Rules |
+|---|---|---|
+| Git | `{"source_type":"git_url","commit_sha":"<sha>"}` (repository already stores the URL) | HTTPS only; host on the server allowlist; credentials only via a server-side integration reference, never in a URL or request body; fetcher disables hooks; branches/tags are resolved and pinned to a commit SHA |
+| Local path | `{"source_type":"local_path","path":"<path>"}` | Self-hosted single-tenant mode only, and only under the server-configured `ingest.allowed_local_roots`; the server resolves symlinks and copies the tree; disabled by default in multi-tenant SaaS |
+| Archive | `{"source_type":"archive","artifact_id":"<id>"}` | Uploaded through the pre-signed artifact flow (later phase); size and file-count limits; zip-bomb, symlink and path-traversal protection; extracted only by the trusted fetcher |
+
+Client-supplied paths are never executed. Disallowed sources or paths return `403` or `422` with a specific error code.
 
 ## 3. Errors
 
@@ -98,7 +121,7 @@ Validation error example for `422`:
 
 - **Pagination:** cursor-based. `?limit=20&cursor=<opaque>`; `limit` defaults to 20, maximum 100. Responses are `{"items": [...], "next_cursor": "..."}`; `next_cursor` is `null` on the last page. Ordering is newest first unless stated otherwise.
 - **Filtering:** documented per collection (for example `status`, `kind`, `severity`). Unknown filters are rejected with `400`.
-- **Idempotency:** `Idempotency-Key` header is **required** on `POST /orgs/{org_id}/runs`, snapshot creation and approval decisions. Keys are 8–128 visible ASCII characters. A replay with the same body returns the original status and body plus `Idempotent-Replayed: true`. The same key with a different body returns `409 idempotency_key_conflict`. Keys are retained for at least 24 hours.
+- **Idempotency:** `Idempotency-Key` header is **required** on `POST /orgs/{org_id}/runs`, snapshot creation and approval decisions. Keys are 8-128 visible ASCII characters. A replay with the same body returns the original status and body plus `Idempotent-Replayed: true`. The same key with a different body returns `409 idempotency_key_conflict`. Keys are retained for at least 24 hours.
 - **Optimistic concurrency:** mutable resources expose an integer `version`. Approval decisions may send `If-Match: "<run.version>"` (the version the reviewer saw); a mismatch returns `412 stale_resource`. Double decisions are rejected with `409 patch_already_decided`.
 
 ## 5. Rate limits and quotas
@@ -117,7 +140,9 @@ Rate-limited responses are `429` with `Retry-After`. Limit headers (`RateLimit-L
 
 `GET /runs/{run_id}/events` returns paginated JSON history by default and upgrades to Server-Sent Events when `Accept: text/event-stream` is sent.
 
-- Each event has an `id` equal to the run event `seq` and a type such as `run.updated`, `stage.started`, `stage.finished`, `finding.created`, `root_cause.updated`, `patch.proposed`, `verification.updated`, `run.awaiting_approval`, `run.completed` or `run.failed`.
+- The SSE `id:` field equals the run event `seq`; the SSE `event:` field equals the event `type`.
+- **Final v1 event types:** `run.updated`, `stage.started`, `stage.finished`, `finding.created`, `root_cause.updated`, `patch.proposed`, `verification.updated`, `run.awaiting_approval`, `run.completed`, `run.failed`, `run.cancelled`.
+- Every event's `data:` is a JSON envelope: `{"run_id": "<uuid>", "seq": 42, "type": "stage.finished", "stage": "verify", "created_at": "2026-12-18T14:03:11Z", "data": {}}`. `stage` is present on stage events; `data` is optional and event-specific.
 - `after_seq` (or the standard `Last-Event-ID` header) resumes strictly after a given sequence number.
 - Without `after_seq` the stream starts from the first event and then follows live events.
 - Heartbeat comments are sent periodically. The stream closes shortly after a terminal run event.
@@ -126,7 +151,7 @@ Rate-limited responses are `429` with `Retry-After`. Limit headers (`RateLimit-L
 ```text
 id: 42
 event: stage.finished
-data: {"run_id":"0192c6a1-...","seq":42,"type":"stage.finished","stage":"verify","created_at":"2026-12-18T14:03:11Z"}
+data: {"run_id":"0192c6a1-...","seq":42,"type":"stage.finished","stage":"verify","created_at":"2026-12-18T14:03:11Z","data":{}}
 ```
 
 ## 7. Endpoint summary
@@ -317,8 +342,8 @@ Planned for later phases, not part of the first vertical slice:
 
 ## 10. Open questions
 
-- Exact snapshot-source API for self-hosted local paths (must be disabled in multi-tenant SaaS).
-- Whether high-risk approval requires `admin` or a dedicated reviewer role.
-- Final SSE event names and whether raw log lines should be streamed live.
+- Whether high-risk approval needs a dedicated reviewer role beyond `admin`/`owner`; the `strict` policy covers the common separation-of-duties case.
+- Whether raw sandbox log lines should be streamed live or fetched as artifacts after a step (artifacts first).
 - Whether to expose a search endpoint backed by PostgreSQL full-text search.
-- Rate-limit values and quota tiers after load testing.
+- Rate-limit values and quota tiers after load testing (the limits in section 5 are configurable defaults).
+- Exact upload flow for repository archives and artifact size limits (later phase).

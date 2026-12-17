@@ -1,6 +1,6 @@
 # ADR-002: PostgreSQL as source of truth with a transactional outbox
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-18
 - **Deciders:** Ram Charan
 - **Related:** [ADR-001](0001-modular-monolith-with-isolated-execution.md), [ADR-003](0003-sandbox-isolation-tiers.md), [ADR-005](0005-evidence-and-verification-model.md)
@@ -49,7 +49,7 @@ A database transaction is **never held open** while calling a model, a sandbox o
 3. **Record.** In a short transaction, verify that we still own the lease, persist evidence and artifacts, mark the step succeeded or failed, advance `current_stage`/`status`, and insert the next outbox message.
 4. **Acknowledge.** Acknowledge the queue message only after the record transaction commits.
 
-If the worker crashes between execute and record, another worker repeats the step. Repetition is safe because model responses are cached by request hash (ADR-004), sandbox jobs use persistent job IDs, and verification runs in a fresh isolated sandbox. External side effects that are not idempotent — creating a pull request, sending a notification — are **never** performed inside this loop; they happen only after explicit approval and are protected by an idempotency key.
+If the worker crashes between execute and record, another worker repeats the step. Repetition is safe because model responses are cached by request hash (ADR-004), sandbox jobs use persistent job IDs, and verification runs in a fresh isolated sandbox. External side effects that are not idempotent - creating a pull request, sending a notification - are **never** performed inside this loop; they happen only after explicit approval and are protected by an idempotency key.
 
 ### 3. Transactional outbox
 
@@ -70,19 +70,22 @@ A dispatcher loop (part of the same codebase, run as a lightweight process) sele
 
 This gives **at-least-once delivery**. Exactly-once delivery is neither assumed nor required; the worker side makes duplicate delivery harmless.
 
+**Dispatcher concurrency:** multiple dispatchers are safe because `FOR UPDATE SKIP LOCKED` lets each row be claimed by only one dispatcher. If a dispatcher crashes after publishing but before setting `dispatched_at`, the row is published again on recovery. That duplicate is expected and absorbed by worker idempotency. Dispatchers run under a PostgreSQL advisory lock, or as a single replica initially, and emit metrics for lag, publish failures and duplicate deliveries.
+
 ### 4. Idempotency and leases
 
 - **Deterministic step keys:** `run:{run_id}:stage:{stage}:attempt:{n}`. A unique constraint on `run_steps.idempotency_key` prevents two attempts from being created for the same logical unit.
 - **Duplicate message:** if the step already succeeded, the worker acknowledges and exits. If it is running under a valid lease, the duplicate is acknowledged as a no-op. If the lease has expired, the message may reclaim the step.
 - **Lease expiry:** workers heartbeat while executing. A reaper finds `running` runs whose `lease_expires_at` has passed and marks the step retryable, subject to attempt limits.
 - **One active worker per run:** enforced by the lease plus row locks; optimistic `version` checks catch lost updates.
+- **External reference reservation:** before submitting a sandbox job, the worker stores a deterministic `job_id` in `run_steps.external_ref` in a short transaction. The runner treats `job_id` as an idempotency key (ADR-003): a retry retrieves the existing job/result if it is known, or safely submits it if it is not. Model calls use the tenant-scoped request-hash cache (ADR-004). This closes the gap between "claimed" and "submitted" so a crash cannot create two sandbox jobs for one step.
 - **API idempotency:** `POST /runs` and approval endpoints require an `Idempotency-Key`; a replay returns the original response, and the same key with a different request body is rejected (409).
 
 ### 5. Failure handling, retries and cancellation
 
 - **Error classes:** `transient` (timeouts, 429, 5xx, sandbox temporarily unavailable) are retried with exponential backoff and jitter; `permanent` (unsupported repository, invalid patch, policy denial) fail immediately.
 - **Attempt limits:** configurable per stage with a hard default; exhausting attempts moves the run to `failed` with a machine-readable error code.
-- **Bounded repair loop:** a verification failure returns evidence to repair, not to the start of the run. Repair attempts are capped (default 2–3); when exhausted, the run ends honestly as `failed` with the latest evidence attached.
+- **Bounded repair loop:** a verification failure returns evidence to repair, not to the start of the run. Repair attempts are capped (default 2-3); when exhausted, the run ends honestly as `failed` with the latest evidence attached.
 - **Budgets:** maximum wall time, model tokens/cost and repair attempts per run. Exceeding a budget stops the run with `budget_exceeded`.
 - **Cancellation:** `cancel_requested_at` is checked at every step boundary; the worker cancels any active sandbox job and the run ends `cancelled`.
 
@@ -118,7 +121,7 @@ The API serves current state from `runs` and history from `run_events`. The dash
 - More database writes and more code than a simple Celery chain.
 - A dispatcher and a lease reaper are additional moving parts to test.
 - External calls may occasionally execute more than once; this must be safe and budgeted.
-- UI state is eventually consistent — the API may lag a worker by milliseconds to seconds.
+- UI state is eventually consistent - the API may lag a worker by milliseconds to seconds.
 - The orchestration pattern must be applied consistently; ad-hoc tasks that bypass it will reintroduce the original problems.
 
 ### Mitigations
@@ -133,21 +136,21 @@ The API serves current state from `runs` and history from `run_events`. The dash
 
 Phase 3 integration tests (real PostgreSQL and Valkey, no mocks for the queue):
 
-1. Commit succeeds and Valkey publish fails → dispatcher retries and the run completes.
-2. Worker killed after the external call but before the record transaction → step is retried; cached model response or re-run sandbox produces one logical result.
-3. The same Celery message is delivered twice → second delivery is a no-op.
-4. Two workers receive messages for the same run → exactly one acquires the lease.
-5. Worker dies mid-step → lease expires, reaper requeues, run completes.
-6. Run waits in `awaiting_approval` for hours → approval resumes correctly; rejection ends the run without verification.
-7. Cancel during verification → sandbox job cancelled, run ends `cancelled`.
-8. Retry exhaustion → run ends `failed` with a specific error code and visible evidence.
-9. Same `Idempotency-Key` with same body → identical response; different body → 409.
+1. Commit succeeds and Valkey publish fails -> dispatcher retries and the run completes.
+2. Worker killed after the external call but before the record transaction -> step is retried; cached model response or re-run sandbox produces one logical result.
+3. The same Celery message is delivered twice -> second delivery is a no-op.
+4. Two workers receive messages for the same run -> exactly one acquires the lease.
+5. Worker dies mid-step -> lease expires, reaper requeues, run completes.
+6. Run waits in `awaiting_approval` for hours -> approval resumes correctly; rejection ends the run without verification.
+7. Cancel during verification -> sandbox job cancelled, run ends `cancelled`.
+8. Retry exhaustion -> run ends `failed` with a specific error code and visible evidence.
+9. Same `Idempotency-Key` with same body -> identical response; different body -> 409.
 
 A review at the end of Phase 3 inspects outbox lag, duplicate-task rate and recovery time. If the outbox/dispatcher overhead proves disproportionate, this ADR can be superseded.
 
 ## References
 
-- microservices.io, *Transactional Outbox* pattern — https://microservices.io/patterns/data/transactional-outbox.html
-- PostgreSQL documentation, `SELECT ... FOR UPDATE SKIP LOCKED` — https://www.postgresql.org/docs/current/sql-select.html
-- Celery documentation, task acknowledgement and visibility timeout — https://docs.celeryq.dev
-- Temporal documentation, durable execution — https://docs.temporal.io
+- microservices.io, *Transactional Outbox* pattern - https://microservices.io/patterns/data/transactional-outbox.html
+- PostgreSQL documentation, `SELECT ... FOR UPDATE SKIP LOCKED` - https://www.postgresql.org/docs/current/sql-select.html
+- Celery documentation, task acknowledgement and visibility timeout - https://docs.celeryq.dev
+- Temporal documentation, durable execution - https://docs.temporal.io

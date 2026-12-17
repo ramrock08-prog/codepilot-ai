@@ -1,6 +1,6 @@
 # CodePilot AI Database Design
 
-- **Status:** Draft (Phase 1) — logical model; migrations begin in Phase 3
+- **Status:** Draft (Phase 1) - logical model; migrations begin in Phase 3
 - **Database:** PostgreSQL 16/17
 - **Related:** [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md), [ADR-005](adr/0005-evidence-and-verification-model.md)
 
@@ -18,7 +18,7 @@
 | Deletion | Soft delete (`deleted_at`) for user-facing containers; append-only records are retained or purged by policy |
 | Migrations | Alembic, single head, reviewed, forward-only in production, expand/contract for breaking changes |
 
-**Tenant integrity pattern:** parent tables expose a unique constraint on `(id, org_id)`. Child tables use composite foreign keys `(parent_id, org_id) → parent(id, org_id)` so a row can never reference a parent belonging to another tenant. This is defence in depth on top of service-layer authorisation and, later, row-level security.
+**Tenant integrity pattern:** parent tables expose a unique constraint on `(id, org_id)`. Child tables use composite foreign keys `(parent_id, org_id) -> parent(id, org_id)` so a row can never reference a parent belonging to another tenant. This is defence in depth on top of service-layer authorisation and, later, row-level security.
 
 ## 2. Entity-relationship diagram
 
@@ -60,7 +60,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 
 ### 3.1 Identity and tenancy
 
-**`organizations`** — tenant root; `id` is the organisation ID.
+**`organizations`** - tenant root; `id` is the organisation ID.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -69,7 +69,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `settings` | jsonb | AI provider policy, retention overrides, feature flags |
 | `created_at`, `updated_at` | timestamptz | |
 
-**`users`** — global identities; no `org_id` (membership links them to tenants).
+**`users`** - global identities; no `org_id` (membership links them to tenants).
 
 | Column | Type | Notes |
 |---|---|---|
@@ -79,7 +79,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `is_active` | boolean | |
 | `created_at`, `updated_at` | timestamptz | |
 
-**`memberships`** — `(org_id, user_id)` unique.
+**`memberships`** - `(org_id, user_id)` unique.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -87,7 +87,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `role` | text | `owner`, `admin`, `member`, `viewer` |
 | `created_at` | timestamptz | |
 
-**`api_tokens`** — personal access tokens for CLI/automation.
+**`api_tokens`** - personal access tokens for CLI/automation.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -101,7 +101,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 
 ### 3.2 Projects, repositories and index
 
-**`projects`** — `(org_id, slug)` unique; `deleted_at` for soft delete.
+**`projects`** - `(org_id, slug)` unique; `deleted_at` for soft delete.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -111,7 +111,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `created_by` | uuid | FK `users(id)` |
 | `deleted_at` | timestamptz | Nullable |
 
-**`repositories`** — `(project_id, name)` unique; `deleted_at` for soft delete.
+**`repositories`** - `(project_id, name)` unique; `deleted_at` for soft delete.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -122,7 +122,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `default_branch` | text | Nullable |
 | `created_at`, `updated_at`, `deleted_at` | timestamptz | |
 
-**`snapshots`** — immutable pinned state of a repository.
+**`snapshots`** - immutable pinned state of a repository.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -136,7 +136,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `metadata` | jsonb | Detected languages, manifests, tool versions |
 | `created_at` | timestamptz | No `updated_at`: once `ready`, the snapshot content never changes |
 
-**`files`** — `(snapshot_id, path)` unique.
+**`files`** - `(snapshot_id, path)` unique.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -147,7 +147,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `size_bytes`, `line_count` | integer | |
 | `is_binary` | boolean | |
 
-**`symbols`** — syntax/index symbols for a snapshot (rebuildable from the snapshot).
+**`symbols`** - syntax/index symbols for a snapshot (rebuildable from the snapshot).
 
 | Column | Type | Notes |
 |---|---|---|
@@ -158,7 +158,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 | `start_line`, `end_line`, `start_col`, `end_col` | integer | |
 | `signature` | text | Nullable |
 
-**`symbol_edges`** — best-effort relationships; `confidence` distinguishes exact from inferred.
+**`symbol_edges`** - best-effort relationships; `confidence` distinguishes exact from inferred.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -172,7 +172,7 @@ Every table below has `id uuid PRIMARY KEY` and `org_id uuid NOT NULL REFERENCES
 
 Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 
-**`artifacts`** — metadata for content-addressed files in object storage.
+**`artifacts`** - metadata for content-addressed files in object storage.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -187,7 +187,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 
 ### 3.3 Runs and workflow
 
-**`runs`** — canonical state machine (ADR-002).
+**`runs`** - canonical state machine (ADR-002).
 
 | Column | Type | Notes |
 |---|---|---|
@@ -205,7 +205,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `created_by` | uuid | FK `users(id)` or null for system |
 | `created_at`, `started_at`, `finished_at` | timestamptz | |
 
-**`run_steps`** — one attempt of one stage; unique `(run_id, stage, attempt)` and unique `idempotency_key`.
+**`run_steps`** - one attempt of one stage; unique `(run_id, stage, attempt)` and unique `idempotency_key`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -220,7 +220,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `output_summary` | jsonb | Nullable; large payloads live in artifacts |
 | `started_at`, `finished_at` | timestamptz | Nullable |
 
-**`run_events`** — append-only event log; unique `(run_id, seq)`.
+**`run_events`** - append-only event log; unique `(run_id, seq)`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -232,7 +232,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `actor_user_id` | uuid | Nullable |
 | `created_at` | timestamptz | |
 
-**`outbox_messages`** — transactional outbox.
+**`outbox_messages`** - transactional outbox.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -246,7 +246,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `last_error` | text | Nullable |
 | `created_at` | timestamptz | |
 
-**`idempotency_keys`** — API request deduplication; unique `(org_id, scope, key)`.
+**`idempotency_keys`** - API request deduplication; unique `(org_id, scope, key)`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -278,7 +278,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `status` | text | `open`, `confirmed`, `false_positive`, `fixed_in_sandbox`, `verified_fixed`, `wont_fix` |
 | `created_at`, `updated_at` | timestamptz | |
 
-**`evidence`** — append-only.
+**`evidence`** - append-only.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -324,7 +324,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `model_call_id` | uuid | Nullable |
 | `created_at`, `updated_at`, `decided_at` | timestamptz | |
 
-**`verifications`** — unique `(patch_id, attempt)`.
+**`verifications`** - unique `(patch_id, attempt)`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -341,7 +341,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | Column | Type | Notes |
 |---|---|---|
 | `org_id`, `verification_id` | uuid | |
-| `level` | text | `L0`–`L5` |
+| `level` | text | `L0`-`L5` |
 | `name` | text | e.g. `pytest tests/test_parser.py`, `ruff check`, `semgrep` |
 | `status` | text | `passed`, `failed`, `skipped`, `not_applicable`, `error` |
 | `command` | text | Nullable (for non-command checks) |
@@ -375,6 +375,9 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `decided_by` | uuid | Nullable until decided |
 | `decision` | text | `approved`, `rejected`, `changes_requested` |
 | `comment` | text | |
+| `risk_level_at_decision` | text | `low`, `medium`, `high`, `critical` as evaluated when the decision was made |
+| `policy` | text | `standard` or `strict` |
+| `self_approved` | boolean | True when the run creator approved a high/critical-risk patch; always audited |
 | `idempotency_key` | text | Unique per org |
 | `created_at`, `decided_at` | timestamptz | |
 
@@ -396,7 +399,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 | `response_artifact_id` | uuid | Nullable; redacted payload per policy |
 | `created_at` | timestamptz | |
 
-**`audit_events`** — append-only.
+**`audit_events`** - append-only.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -443,9 +446,15 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 
 - **Tenant consistency:** composite foreign keys `(parent_id, org_id)` as described in section 1.
 - **Run state:** only the domain state machine may change `status`/`current_stage`; every change increments `version` and appends a `run_events` row in the same transaction.
-- **Verification integrity:** a `verified` verdict requires passed checks at L0, L1, L2 and L4, each with an evidence row (ADR-005). Enforced by the service and a database constraint trigger; tested with table-driven cases.
+- **Verification integrity:** the application's `compute_verdict(checks)` is the only verdict producer, and a deferred constraint trigger `verifications_verdict_guard` on `verifications` re-checks the verdict at `COMMIT` (ADR-005, section 8). Conditions:
+  - `verified` requires passed checks with evidence at L0, L1, L2 and L4, no failed checks, L2 `passed` (not `not_applicable`), and L3 checks `passed` or `not_applicable`.
+  - `partial` requires passed L0/L1/L4 with evidence, L2 `not_applicable` with `details->>'reason' = 'no_existing_regression_suite'`, the L1 check marked generated, no failed checks, and the matching `verdict_reason`.
+  - `failed` requires at least one failed check (patch-apply failure is an L0 failed check with evidence).
+  - `unverified` and `cancelled` have no passed-set requirement.
+  A violation rolls back the transaction. A table-driven SQL test suite must prove every combination; the trigger and ADR-005 change together.
+- **Verification immutability:** `verification_checks` are insert-only while the parent verification's `finished_at IS NULL`; `UPDATE`/`DELETE` are always rejected. Once `finished_at` is set, the verification row is immutable and a retry creates a new verification attempt. Unique `(verification_id, level, name)` prevents duplicate checks.
 - **Check evidence:** `verification_checks.evidence_id` is `NOT NULL` when `status IN ('passed', 'failed')`.
-- **Append-only tables:** `evidence`, `run_events`, `audit_events` reject `UPDATE`/`DELETE` through normal roles; only a privileged retention job may purge expired rows.
+- **Append-only tables:** `evidence`, `run_events`, `audit_events`, `verification_checks` reject `UPDATE`/`DELETE` through normal roles; only a privileged retention job may purge expired rows.
 - **Snapshot immutability:** rows with `status = 'ready'` cannot change content fields; corrections create a new snapshot.
 - **Outbox:** dispatcher uses `FOR UPDATE SKIP LOCKED`; messages are never deleted before dispatch succeeds or an operator archives them.
 
@@ -459,8 +468,19 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 
 ## 7. Retention, deletion and privacy
 
+**Proposed default retention** (configurable per organisation; values are defaults for new organisations, not hard-coded limits):
+
+| Data | Default retention | Notes |
+|---|---|---|
+| Snapshots and repository archives | 30 days after the last run that references them (max 90) | Pinned snapshots are immutable while retained |
+| Run artifacts: logs, diffs, SARIF, coverage, benchmark raw samples, reports | 90 days | Metadata rows remain with an `expired` marker |
+| Model debug artifacts (redacted request/response) | 14 days | Token, latency and cost metadata retained 90 days |
+| Findings, evidence metadata, root causes, patches, verifications | 180 days | Append-only; referenced artifacts may expire first |
+| Audit events | 365 days | Enterprise retention overrides are a later feature |
+| `outbox_messages` (dispatched) and `idempotency_keys` (expired) | 24 hours after terminal state / expiry | Cleanup job |
+
 - User-facing containers (`projects`, `repositories`) use soft delete; a background job performs hard deletion according to policy.
-- Snapshots, evidence and audit events are retained for an organisation-configurable period; legal holds are a future feature.
+- Legal holds and extended enterprise retention are future features; the schema stores `retention_until` on artifacts to support them.
 - Deleting an organisation disables access immediately, then purges tenant data and artifacts according to policy, retaining only the minimum audit record required.
 - Artifacts can expire independently; metadata rows keep the hash and an `expired` marker so audit references remain meaningful.
 - No plaintext secrets are stored in the database. API tokens are hashed; model keys live outside the database.
@@ -477,7 +497,7 @@ Check constraint: at least one of `to_symbol_id` or `to_ref` is present.
 
 - When to enable PostgreSQL row-level security (Phase 3 vs before multi-tenant beta).
 - Whether `root_causes.causal_chain` and `alternatives_considered` stay JSONB or become normalised child tables; JSONB is simpler, normalisation gives stronger referential integrity.
-- Default retention periods for snapshots, logs and model prompts/responses.
+- Confirm the proposed retention defaults in section 7 with product/legal review before production.
 - Search strategy: PostgreSQL full-text search first; `pgvector` only if retrieval evaluations justify it.
 - Time-ordered identifiers (UUIDv7/ULID) versus UUIDv4.
 - Column-level encryption for particularly sensitive tenant fields.

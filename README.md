@@ -2,7 +2,7 @@
 
 **Verification-first AI debugging, repair and optimisation for real repositories.**
 
-> **Status: Phase 1 — architecture and design.** No product code yet. This repository currently contains documentation only.
+> **Status: Phase 1 complete - architecture, design and validation spikes.** No product code yet. This repository currently contains documentation only. Phase 2 (development environment) is next.
 
 ## What CodePilot AI will do
 
@@ -80,16 +80,20 @@ wsl -d Ubuntu -- docker compose version
 - [Threat Model](docs/THREAT_MODEL.md)
 - [Database Design](docs/DATABASE_DESIGN.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
+- [Phase 1 Validation Spikes](docs/SPIKES.md)
 - [Architecture Decision Records](docs/adr/README.md)
 - [Development log](docs/DEVELOPMENT_LOG.md)
 - [Documentation index](docs/README.md)
+
+> On Windows PowerShell 5.1, use `Get-Content -Encoding UTF8 <file>` when reading docs. All files are UTF-8 with LF line endings.
 
 ## Status and honesty
 
 - No benchmark results yet.
 - No correctness or performance claims will be published without measured evidence.
-- ADR-002 through ADR-005, the threat model, the database design and the API contract are **drafts awaiting review**.
-- The three Phase 1 validation spikes have not been run yet.
+- ADR-001 to ADR-005 are accepted.
+- The threat model, database design and API contract are **drafts** that will evolve with implementation.
+- Phase 1 validation spikes are complete; results and limitations are in [docs/SPIKES.md](docs/SPIKES.md). Spike code was throwaway and is not committed.
 - Nothing in this repository is production-ready.
 
 ## License
