@@ -183,3 +183,19 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 
 - Phase 4 Task 3: repo map and context retrieval queries over snapshot files and symbols.
 - Storage of file contents (needed to extract symbols from DB snapshots) and a service that converts symbols to findings/context.
+
+## 2026-12-18 - Phase 4 Task 3: repo map and symbol search (first slice)
+
+### What changed
+
+- Added codepilot_ai/domain/repo_map.py with uild_repo_map (group files by top-level directory) and search_symbols (exact symbol-name match).
+- Added tests for repo map grouping and symbol search.
+
+### Verification
+
+- pytest -q: 25 passed, 1 skipped (Postgres-only test).
+- uff check codepilot_ai alembic --select=E,F,I --ignore=E501: clean.
+
+### Next
+
+- Phase 4 Task 4: persist symbols from snapshots and query via API/DB.
