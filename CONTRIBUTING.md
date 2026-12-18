@@ -1,4 +1,4 @@
-﻿# Contributing to CodePilot AI
+# Contributing to CodePilot AI
 
 ## Development setup (Windows + WSL2, F: drive)
 
