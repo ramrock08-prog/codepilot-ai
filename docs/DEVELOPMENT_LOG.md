@@ -146,3 +146,22 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Next
 
 - Phase 4: ingestion/indexing - local source snapshot ingest, Tree-sitter symbol extraction, repo map and context retrieval.
+
+## 2026-12-18 - Phase 4 Task 1: snapshot ingest (first slice)
+
+### What changed
+
+- Added codepilot_ai/domain/snapshot.py: deterministic source snapshot bundle builder (path/size/hash/line count/language/binary detection, skip list, size/file-count limits, clear errors).
+- Added codepilot_ai/application/ingest.py: persist snapshot and files from a SnapshotBundle; list snapshot files with tenant scoping.
+- Extended models with epositories, snapshots, iles; generated Alembic migration 2036db852895_add_repositories_snapshots_files.
+- Added tests: snapshot builder behaviour (paths, hashes, line counts, skip list, determinism) and ingest persistence via in-memory SQLite.
+- Fixed line-count semantics (files ending with newline are not double counted).
+
+### Verification
+
+- pytest -q: 22 passed, 1 skipped (Postgres-only test).
+- uff check codepilot_ai alembic --select=E,F,I --ignore=E501: clean.
+
+### Next
+
+- Phase 4 Task 2: Tree-sitter symbol extraction for Python, repo map, and context retrieval queries.
