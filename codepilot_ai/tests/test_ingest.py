@@ -4,7 +4,7 @@ from pathlib import Path
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from codepilot_ai.application.ingest import create_snapshot, list_files
+from codepilot_ai.application.ingest import create_snapshot, list_files, list_symbols
 from codepilot_ai.domain.snapshot import build_snapshot
 from codepilot_ai.infrastructure.database import Base
 from codepilot_ai.infrastructure.models import Organization, Project, Repository
@@ -12,6 +12,7 @@ from codepilot_ai.infrastructure.models import Organization, Project, Repository
 
 def test_create_snapshot_persists_files(tmp_path: Path) -> None:
     async def scenario() -> None:
+        (tmp_path / "app.py").write_text("def f():\n    pass\n")
         bundle = build_snapshot(tmp_path)
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         try:
@@ -51,6 +52,11 @@ def test_create_snapshot_persists_files(tmp_path: Path) -> None:
                 assert [item.path for item in files] == [
                     item.path for item in bundle.files
                 ]
+                symbols = await list_symbols(
+                    session, org_id=org_id, snapshot_id=snapshot.id
+                )
+                assert len(symbols) > 0
+                assert all(item.kind in ("class", "function") for item in symbols)
         finally:
             await engine.dispose()
 

@@ -207,3 +207,27 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 - Added a lembic upgrade head step.
 - Set CODEPILOT_RUN_DB_TESTS=1 so the PostgreSQL integration test runs.
 - File was committed locally; push is still blocked by the missing workflow scope on the GitHub OAuth token.
+
+## 2026-12-18 - Phase 4 Task 4: persist Python symbols from snapshots
+
+### What changed
+
+- Added iles.content (text content for non-binary files) to the File model and migration.
+- Added symbols table (name, qualified_name, kind, source position) with unique constraint on (file_id, qualified_name).
+- create_snapshot now stores file content and, for Python files, extracts Tree-sitter symbols and persists them.
+- Added list_symbols(session, org_id=..., snapshot_id=...) to query persisted symbols.
+- Added/updated tests: snapshot ingest now asserts that Python files yield persisted symbols.
+
+### Migration
+
+- New revision ea7e005f69f0 (dd file content and symbols), applied to local Postgres.
+
+### Verification
+
+- pytest -q: 25 passed, 1 skipped (Postgres-only test).
+- uff check codepilot_ai alembic --select=E,F,I --ignore=E501: clean.
+- Alembic migration applied successfully against local Postgres.
+
+### Next
+
+- Phase 5: static analysis adapters and SARIF normalisation.

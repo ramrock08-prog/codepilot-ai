@@ -122,6 +122,7 @@ class File(Base):
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     line_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_binary: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
     __table_args__ = (Index("uq_files_snapshot_path", "snapshot_id", "path", unique=True),)
 
@@ -199,3 +200,27 @@ class IdempotencyKey(Base):
     )
 
     __table_args__ = (Index("uq_idempotency_scope_key", "org_id", "scope", "key", unique=True),)
+
+
+class Symbol(Base):
+    __tablename__ = "symbols"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("snapshots.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    file_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    qualified_name: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    start_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_col: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_row: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_col: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (Index("uq_symbols_file_qualified", "file_id", "qualified_name", unique=True),)
