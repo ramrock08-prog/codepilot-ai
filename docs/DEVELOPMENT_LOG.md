@@ -125,3 +125,24 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Next
 
 - Phase 3 Task 3: Valkey Streams publisher for outbox, readiness check (DB/Valkey), idempotency middleware, and API-level org/project bootstrap endpoints.
+
+## 2026-12-18 - Phase 3 Task 3: outbox publisher, readiness and idempotency
+
+### What changed
+
+- Added infrastructure/queue.py with Valkey/Redis client and Streams publisher (XADD to codepilot:outbox:<topic>).
+- Added workers/main.py entry point that drains the outbox and publishes to Valkey Streams.
+- /readyz now checks PostgreSQL (SELECT 1) and Valkey (PING) and returns 503 when either is unavailable.
+- Added pplication/idempotency.py: validates Idempotency-Key (8-128 visible ASCII), hashes body+org, replays stored responses with Idempotent-Replayed: true, and rejects key reuse with different body (409).
+- Run creation is now idempotent and available at both /api/v1/runs and /api/v1/orgs/{org_id}/runs.
+- Added org/project bootstrap endpoints: GET /api/v1/orgs/me and POST /api/v1/orgs/{org_id}/projects.
+- Added edis to runtime deps and iosqlite to dev deps.
+
+### Verification
+
+- pytest -q: 17 passed, 1 skipped (Postgres-only test).
+- uff check codepilot_ai alembic --select=E,F,I --ignore=E501: clean.
+
+### Next
+
+- Phase 4: ingestion/indexing - local source snapshot ingest, Tree-sitter symbol extraction, repo map and context retrieval.

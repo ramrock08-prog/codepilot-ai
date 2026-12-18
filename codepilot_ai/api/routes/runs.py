@@ -3,11 +3,19 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
 from codepilot_ai.api.deps import DbSession, TenantDep
+from codepilot_ai.application.idempotency import (
+    IdempotencyKeyConflictError,
+    InvalidIdempotencyKeyError,
+    lookup,
+    request_hash,
+    save,
+    validate_key,
+)
 from codepilot_ai.application.runs import (
     RunNotFoundError,
     VersionConflictError,
@@ -19,6 +27,7 @@ from codepilot_ai.domain.state_machine import InvalidTransitionError, RunStatus
 from codepilot_ai.infrastructure.models import Run
 
 router = APIRouter(prefix="/runs", tags=["runs"])
+org_runs_router = APIRouter(prefix="/orgs/{org_id}/runs", tags=["runs"])
 
 
 class RunCreateRequest(BaseModel):
@@ -58,16 +67,45 @@ def _to_response(run: Run) -> RunResponse:
     )
 
 
-@router.post("", response_model=RunResponse, status_code=status.HTTP_201_CREATED)
-async def create_run_endpoint(
+async def _create_run(
     body: RunCreateRequest,
     tenant: TenantDep,
     session: DbSession,
-) -> RunResponse:
+    response: Response,
+    idempotency_key: str | None,
+    org_id: uuid.UUID | None = None,
+) -> RunResponse | dict[str, object]:
+    target_org = org_id or tenant.tenant_id
+    if target_org != tenant.tenant_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="organisation not found")
+
+    try:
+        key = validate_key(idempotency_key)
+    except InvalidIdempotencyKeyError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    request_body = body.model_dump(mode="json")
+    digest = request_hash({"body": request_body, "org_id": str(target_org)})
+    try:
+        prior = await lookup(
+            session,
+            org_id=target_org,
+            scope="runs.create",
+            key=key,
+            digest=digest,
+        )
+    except IdempotencyKeyConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    if prior.replay and prior.body is not None:
+        response.headers["Idempotent-Replayed"] = "true"
+        response.status_code = prior.status_code or status.HTTP_201_CREATED
+        return prior.body
+
     try:
         run = await create_run(
             session,
-            org_id=tenant.tenant_id,
+            org_id=target_org,
             project_id=body.project_id,
             goal=body.goal,
         )
@@ -76,7 +114,40 @@ async def create_run_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="project does not exist in this organisation",
         ) from exc
-    return _to_response(run)
+    result = _to_response(run)
+    await save(
+        session,
+        org_id=target_org,
+        scope="runs.create",
+        key=key,
+        digest=digest,
+        status_code=status.HTTP_201_CREATED,
+        body=result.model_dump(mode="json"),
+    )
+    return result
+
+
+@router.post("", response_model=RunResponse, status_code=status.HTTP_201_CREATED)
+async def create_run_endpoint(
+    body: RunCreateRequest,
+    tenant: TenantDep,
+    session: DbSession,
+    response: Response,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> RunResponse | dict[str, object]:
+    return await _create_run(body, tenant, session, response, idempotency_key)
+
+
+@org_runs_router.post("", response_model=RunResponse, status_code=status.HTTP_201_CREATED)
+async def create_org_run_endpoint(
+    org_id: uuid.UUID,
+    body: RunCreateRequest,
+    tenant: TenantDep,
+    session: DbSession,
+    response: Response,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+) -> RunResponse | dict[str, object]:
+    return await _create_run(body, tenant, session, response, idempotency_key, org_id=org_id)
 
 
 @router.get("/{run_id}", response_model=RunResponse)

@@ -6,13 +6,13 @@ from collections.abc import AsyncIterator, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from codepilot_ai.api.deps import get_session
 from codepilot_ai.api.main import create_app
 from codepilot_ai.config import settings
 from codepilot_ai.infrastructure.database import Base
+from codepilot_ai.infrastructure.models import Organization, Project
 
 
 @pytest.fixture()
@@ -33,20 +33,11 @@ def project_id(db_url: str, tenant_id: uuid.UUID) -> uuid.UUID:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
             async with AsyncSession(engine, expire_on_commit=False) as session:
-                project = uuid.uuid4()
-                await session.execute(
-                    text("INSERT INTO organizations (id, name, slug) VALUES (:id, :name, :slug)"),
-                    {"id": str(tenant_id), "name": "Local", "slug": "local"},
-                )
-                await session.execute(
-                    text(
-                        "INSERT INTO projects (id, org_id, name, slug) "
-                        "VALUES (:id, :org_id, :name, :slug)"
-                    ),
-                    {"id": str(project), "org_id": str(tenant_id), "name": "Local", "slug": "local"},
-                )
+                session.add(Organization(id=tenant_id, name="Local", slug="local"))
+                project = Project(id=uuid.uuid4(), org_id=tenant_id, name="Local", slug="local")
+                session.add(project)
                 await session.commit()
-                return project
+                return project.id
         finally:
             await engine.dispose()
 

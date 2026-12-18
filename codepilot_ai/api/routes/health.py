@@ -1,6 +1,10 @@
 ﻿from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, status
+from sqlalchemy import text
+
+from codepilot_ai.api.deps import DbSession
+from codepilot_ai.infrastructure.queue import get_redis
 
 router = APIRouter(tags=["health"])
 
@@ -11,6 +15,21 @@ async def healthz() -> dict[str, str]:
 
 
 @router.get("/readyz")
-async def readyz() -> dict[str, str]:
-    # Phase 3 skeleton readiness: DB/queue checks will be added with infrastructure.
-    return {"status": "ready"}
+async def readyz(session: DbSession, response: Response) -> dict[str, str]:
+    checks: dict[str, str] = {}
+    try:
+        await session.execute(text("SELECT 1"))
+        checks["database"] = "ok"
+    except Exception:
+        checks["database"] = "error"
+
+    try:
+        redis_client = await anext(get_redis())
+        await redis_client.ping()
+        checks["valkey"] = "ok"
+    except Exception:
+        checks["valkey"] = "error"
+
+    if any(value != "ok" for value in checks.values()):
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return checks
