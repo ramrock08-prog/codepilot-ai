@@ -81,3 +81,21 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 - **Outstanding Phase 0 backlog:** dated competitive analysis and PRD in `docs/`, benchmark dataset v0 (30-50 Python bug tasks with fail-to-pass and pass-to-pass tests), metrics baseline plan. Required before Phases 5-8 evaluation claims.
 - **Phase 2:** development environment and repository setup - `uv` with Python 3.12 kept on F:, Docker Compose for PostgreSQL and Valkey, pre-commit, CI, configuration conventions.
 - **Phase 3:** core backend - FastAPI, auth/tenancy, core schema + Alembic, run state machine, outbox/worker.
+## 2026-12-18 - Phase 2 Task 2: dev environment and repo setup
+
+### What changed
+
+- Added docker-compose.yml for local PostgreSQL 17 (alpine) + Valkey 7.2 (alpine) on WSL2 Docker; healthchecks verified (both healthy, pg_isready accepting connections, alkey-cli ping PONG).
+- Added .pre-commit-config.yaml (ruff + ruff-format + local pytest hook).
+- Added .github/workflows/ci.yml (uv + Python 3.12 + ruff + pytest on push/PR).
+- Added CONTRIBUTING.md with F:-drive/uv setup, layout conventions, and safety notes.
+- Installed pre-commit in the project venv.
+
+### Notes
+
+- Docker compose uses local-dev credentials (codepilot/changeme) and no RDB persistence for Valkey; acceptable for dev only, not for shared/production environments.
+- Postgres observed a clean automatic recovery after restart during verification; no data loss.
+
+### Next
+
+- Phase 3 Task 1: FastAPI skeleton + config, auth/tenancy scaffolding, run state machine, outbox/worker skeleton, first DB migration.
