@@ -165,3 +165,21 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Next
 
 - Phase 4 Task 2: Tree-sitter symbol extraction for Python, repo map, and context retrieval queries.
+
+## 2026-12-18 - Phase 4 Task 2: Tree-sitter Python symbol extraction (first slice)
+
+### What changed
+
+- Added codepilot_ai/domain/python_symbols.py using 	ree-sitter/	ree-sitter-python: extracts class and function definitions, builds qualified names (e.g. A.m), and records source positions.
+- Added runtime dependencies 	ree-sitter>=0.25 and 	ree-sitter-python>=0.25 to pyproject.toml.
+- Added tests for symbol extraction (classes, methods, top-level functions, positions).
+
+### Verification
+
+- pytest -q: 23 passed, 1 skipped (Postgres-only test).
+- uff check codepilot_ai alembic --select=E,F,I --ignore=E501: clean.
+
+### Next
+
+- Phase 4 Task 3: repo map and context retrieval queries over snapshot files and symbols.
+- Storage of file contents (needed to extract symbols from DB snapshots) and a service that converts symbols to findings/context.
