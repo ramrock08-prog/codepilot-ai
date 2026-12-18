@@ -40,3 +40,4 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 testpaths = ["codepilot_ai/tests"]
 timeout = 30
+markers = ["integration: requires local PostgreSQL/Valkey services"]
