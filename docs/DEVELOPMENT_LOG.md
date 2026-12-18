@@ -199,3 +199,11 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Next
 
 - Phase 4 Task 4: persist symbols from snapshots and query via API/DB.
+
+## 2026-12-18 - CI workflow fixed
+
+- .github/workflows/ci.yml now installs project dependencies via uv pip install --system -e ".[dev]".
+- Added PostgreSQL 17 and Valkey 7.2 service containers to the job.
+- Added a lembic upgrade head step.
+- Set CODEPILOT_RUN_DB_TESTS=1 so the PostgreSQL integration test runs.
+- File was committed locally; push is still blocked by the missing workflow scope on the GitHub OAuth token.
