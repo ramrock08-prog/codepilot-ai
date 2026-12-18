@@ -4,9 +4,11 @@ import uuid
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from codepilot_ai.config import settings
 from codepilot_ai.domain.auth import TenantContext
+from codepilot_ai.infrastructure.database import get_session
 
 # Dev-only static bearer token auth. Real auth (OIDC/service tokens) comes later.
 # Tenant is derived from a header for now; later it will come from token claims.
@@ -48,3 +50,4 @@ def _stable_uuid_for_slug(slug: str) -> uuid.UUID:
 
 
 TenantDep = Annotated[TenantContext, Depends(get_tenant_context)]
+DbSession = Annotated[AsyncSession, Depends(get_session)]

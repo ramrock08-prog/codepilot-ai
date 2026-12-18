@@ -99,3 +99,29 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Next
 
 - Phase 3 Task 1: FastAPI skeleton + config, auth/tenancy scaffolding, run state machine, outbox/worker skeleton, first DB migration.
+
+## 2026-12-18 - Phase 3 Task 2: DB-backed runs, outbox worker and Alembic
+
+### What changed
+
+- Added SQLAlchemy models for organizations, projects, uns, un_events, outbox_messages, idempotency_keys.
+- Added Alembic setup and generated/applied initial migration (551660309993_initial_schema) against local PostgreSQL.
+- Added async application service codepilot_ai/application/runs.py: atomic run creation/transition with event rows, outbox rows, optimistic concurrency (expected_version) and tenant scoping.
+- Replaced in-memory run API with DB-backed endpoints using AsyncSession.
+- Added outbox worker skeleton (workers/outbox.py) with drain_once and integration test.
+- Added iosqlite test dependency; API tests now run against an isolated SQLite DB with dependency overrides.
+
+### Verification
+
+- pytest -q: 16 passed, 1 skipped (Postgres integration test skipped by default).
+- With local WSL Docker/Postgres running and CODEPILOT_RUN_DB_TESTS=1, the outbox integration test passes.
+- uff check codepilot_ai alembic --select=E,F,I --ignore=E501: clean.
+
+### Notes
+
+- Postgres in WSL Compose restarts whenever the WSL session ends; keep a WSL session alive (e.g. wsl -d Ubuntu -- sleep 60) when running DB integration tests from Windows.
+- GitHub Actions workflow file (.github/workflows/ci.yml) is present locally but cannot be pushed with the current OAuth token (no workflow scope). Code commits are still pushed.
+
+### Next
+
+- Phase 3 Task 3: Valkey Streams publisher for outbox, readiness check (DB/Valkey), idempotency middleware, and API-level org/project bootstrap endpoints.
