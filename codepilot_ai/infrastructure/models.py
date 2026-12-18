@@ -202,25 +202,34 @@ class IdempotencyKey(Base):
     __table_args__ = (Index("uq_idempotency_scope_key", "org_id", "scope", "key", unique=True),)
 
 
-class Symbol(Base):
-    __tablename__ = "symbols"
+class Finding(Base):
+    __tablename__ = "findings"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     org_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    snapshot_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("snapshots.id", ondelete="CASCADE"), nullable=False, index=True
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("runs.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    file_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("files.id", ondelete="CASCADE"), nullable=False, index=True
+    rule_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    severity: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=True)
+    file_path: Mapped[str] = mapped_column(Text, nullable=True)
+    line_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    column_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    confidence: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    name: Mapped[str] = mapped_column(Text, nullable=False)
-    qualified_name: Mapped[str] = mapped_column(Text, nullable=False)
-    kind: Mapped[str] = mapped_column(String(32), nullable=False)
-    start_row: Mapped[int] = mapped_column(Integer, nullable=False)
-    start_col: Mapped[int] = mapped_column(Integer, nullable=False)
-    end_row: Mapped[int] = mapped_column(Integer, nullable=False)
-    end_col: Mapped[int] = mapped_column(Integer, nullable=False)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    __table_args__ = (Index("uq_symbols_file_qualified", "file_id", "qualified_name", unique=True),)
+    __table_args__ = (
+        Index("ix_findings_org_id", "org_id"),
+        Index("ix_findings_run_id", "run_id"),
+        Index("ix_findings_rule_id", "rule_id"),
+        Index("ix_findings_severity", "severity"),
+    )
+
