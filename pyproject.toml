@@ -27,6 +27,7 @@ dev = [
   "ruff>=0.6",
   "pre-commit>=4.0",
   "aiosqlite>=0.20",
+  "bandit>=1.7",
 ]
 
 [tool.setuptools.packages.find]

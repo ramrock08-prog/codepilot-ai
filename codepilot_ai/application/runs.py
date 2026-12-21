@@ -6,8 +6,12 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from codepilot_ai.domain.verdicts import VerificationVerdict, determine_verdict, Verdict
+from codepilot_ai.domain.symptom_extraction import Symptom, extract_symptom
+from codepilot_ai.domain.patch_execution import apply_patch, PatchResult
 from codepilot_ai.domain.state_machine import RunStatus, assert_transition
-from codepilot_ai.infrastructure.models import OutboxMessage, Run, RunEvent
+from codepilot_ai.infrastructure.models import OutboxMessage, Run
+from codepilot_ai.sandbox_runner.execution import execute_code, ExecutionResult
 
 
 async def create_run(
@@ -65,6 +69,112 @@ async def transition_run(
     await session.commit()
     await session.refresh(run)
     return run
+
+
+async def execute_sandbox(
+    session: Any,
+    *,
+    org_id: uuid.UUID,
+    run_id: uuid.UUID,
+    code: str,
+    timeout: int = 30,
+    network_isolated: bool = True,
+) -> ExecutionResult:
+    """Execute code in a sandbox and update run status.
+
+    Args:
+        session: DB session
+        org_id: Organisation ID
+        run_id: Run ID
+        code: Python code to execute
+        timeout: Seconds before timeout
+        network_isolated: Whether to isolate network access
+
+    Returns:
+        ExecutionResult with results
+    """
+    from codepilot_ai.infrastructure.models import Run
+
+    run = await get_run(session, org_id=org_id, run_id=run_id)
+    if run is None:
+        raise RunNotFoundError(run_id)
+
+    # Transition to running if not already
+    if run.status != RunStatus.RUNNING.value:
+        await transition_run(
+            session,
+            org_id=org_id,
+            run_id=run_id,
+            target=RunStatus.RUNNING,
+            reason="sandbox_execution_started",
+        )
+
+    # Execute code in sandbox
+    result = execute_code(
+        code=code,
+        timeout=timeout,
+        network_isolated=network_isolated,
+    )
+
+    # Extract structured symptom using new domain module
+    symptom = extract_symptom(result)
+
+    # Determine verification verdict using new verdict module
+    verdict: VerificationVerdict = determine_verdict(result, extract_symptom_flag=True)
+
+    # Record verdict as run event
+    await _append_event(
+        session,
+        run,
+        f"verdict.{verdict.verdict.value}",
+        {
+            "verdict": verdict.verdict.value,
+            "reason": verdict.reason,
+            "severity": verdict.severity,
+            "symptom_category": symptom.error_type if symptom else None,
+            "auto_transition": verdict.auto_transition,
+        },
+    )
+
+    # Determine final status based on verdict
+    if verdict.verdict == Verdict.TIMEOUT:
+        await transition_run(
+            session,
+            org_id=org_id,
+            run_id=run_id,
+            target=RunStatus.FAILED,
+            reason="sandbox_timed_out",
+        )
+    elif verdict.verdict == Verdict.FAILED:
+        await transition_run(
+            session,
+            org_id=org_id,
+            run_id=run_id,
+            target=RunStatus.FAILED,
+            reason=f"verdict_{verdict.verdict.value}",
+        )
+    elif verdict.verdict == Verdict.PASSED:
+        await transition_run(
+            session,
+            org_id=org_id,
+            run_id=run_id,
+            target=RunStatus.SUCCEEDED,
+            reason="sandbox_execution_success",
+        )
+    else:
+        # AMBIGUOUS or ERROR - transition to failed
+        await transition_run(
+            session,
+            org_id=org_id,
+            run_id=run_id,
+            target=RunStatus.FAILED,
+            reason=f"verdict_{verdict.verdict.value}",
+        )
+
+    # Attach verdict to result for API response
+    result._verdict = verdict
+
+    return result
 
 
 class RunNotFoundError(LookupError):

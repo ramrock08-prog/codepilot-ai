@@ -22,8 +22,12 @@ from codepilot_ai.application.runs import (
     create_run,
     get_run,
     transition_run,
+    execute_sandbox,
 )
+from codepilot_ai.sandbox_runner.execution import ExecutionResult
 from codepilot_ai.domain.state_machine import InvalidTransitionError, RunStatus
+from codepilot_ai.domain.verdicts import VerificationVerdict, determine_verdict, Verdict
+from codepilot_ai.domain.patch_execution import apply_patch, PatchResult, PatchApplication
 from codepilot_ai.infrastructure.models import Run
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -185,3 +189,116 @@ async def transition_run_endpoint(
     except InvalidTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return _to_response(run)
+
+
+@router.post("/{run_id}/sandbox-execute", response_model=ExecutionResult)
+async def sandbox_execute_endpoint(
+    run_id: uuid.UUID,
+    body: dict[str, str],
+    tenant: TenantDep,
+    session: DbSession,
+) -> ExecutionResult:
+    """Execute code in a sandbox and update run status.
+
+    Expected body: {"code": "python code here"}
+    """
+    code: str = body.get("code", "")
+    if not code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="code field is required",
+        )
+
+    result = await execute_sandbox(
+        session,
+        org_id=tenant.tenant_id,
+        run_id=run_id,
+        code=code,
+    )
+
+    # Attach diagnosis information to the result for the API response
+    if hasattr(result, "_diagnosis") and result._diagnosis:
+        result.diagnosis = {
+            "category": result._diagnosis["category"],
+            "message": result._diagnosis["message"],
+            "symptoms": result._diagnosis["symptoms"],
+            "recommended_action": result._diagnosis["recommended_action"],
+            "overall_status": result._diagnosis["overall_status"],
+        }
+    else:
+        result.diagnosis = {
+            "category": "success",
+            "message": "No symptoms detected",
+            "symptoms": [],
+            "recommended_action": "Code executed successfully",
+            "overall_status": "succeeded",
+        }
+
+    return result
+
+
+@router.post("/{run_id}/patch-execute", response_model=PatchResult)
+async def patch_execute_endpoint(
+    run_id: uuid.UUID,
+    body: dict[str, str],
+    tenant: TenantDep,
+    session: DbSession,
+) -> PatchResult:
+    """Apply a patch to the run's code and re-execute.
+
+    Expected body: {"patch": "unified diff patch text"}
+    The patch is applied to the code executed in the sandbox,
+    and the code is re-executed to verify the fix.
+    """
+    from codepilot_ai.application.runs import execute_sandbox
+
+    run = await get_run(session, org_id=tenant.tenant_id, run_id=run_id)
+    if run is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="run not found"
+        )
+
+    patch_text: str = body.get("patch", "")
+    if not patch_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="patch field is required",
+        )
+
+    # Read the original code from the run's goal
+    original_code = run.goal
+
+    # Apply the patch
+    patch_result = apply_patch(original_code, patch_text, method="unified")
+
+    if not patch_result.success:
+        return PatchResult(
+            success=False,
+            patched_code=original_code,
+            errors=patch_result.errors,
+            unchanged=patch_result.unchanged,
+        )
+
+    # Re-execute the patched code in sandbox
+    try:
+        re_execution = await execute_sandbox(
+            session,
+            org_id=tenant.tenant_id,
+            run_id=run_id,
+            code=patch_result.patched_code,
+        )
+        # Attach re-execution results to patch result
+        patch_result._re_execution_exit_code = re_execution.exit_code
+        patch_result._re_execution_stderr = re_execution.stderr
+        patch_result._re_execution_stdout = re_execution.stdout
+        # Also determine verdict from re-execution
+        from codepilot_ai.domain.verdicts import determine_verdict, Verdict
+
+        verdict = determine_verdict(re_execution, extract_symptom_flag=True)
+        patch_result._verdict = verdict.verdict.value
+        patch_result._verdict_reason = verdict.reason
+    except Exception as e:
+        logger.error("patch_re_execution_failed", error=str(e))
+        patch_result.errors.append(f"Re-execution failed: {str(e)}")
+
+    return patch_result

@@ -8,10 +8,12 @@ transaction (enforced by service layer / DB trigger later).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 
 
-class RunStatus(StrEnum):
+class RunStatus(Enum):
+    """Run status enum with string values."""
+
     QUEUED = "queued"
     RUNNING = "running"
     AWAITING_APPROVAL = "awaiting_approval"
@@ -48,14 +50,18 @@ class InvalidTransitionError(ValueError):
 
 
 def can_transition(current: RunStatus | str, target: RunStatus | str) -> bool:
-    current = RunStatus(current)
-    target = RunStatus(target)
+    if isinstance(current, str):
+        current = RunStatus(current)
+    if isinstance(target, str):
+        target = RunStatus(target)
     return target in _TRANSITIONS[current]
 
 
 def assert_transition(current: RunStatus | str, target: RunStatus | str) -> None:
-    current = RunStatus(current)
-    target = RunStatus(target)
+    if isinstance(current, str):
+        current = RunStatus(current)
+    if isinstance(target, str):
+        target = RunStatus(target)
     if not can_transition(current, target):
         raise InvalidTransitionError(current, target)
 
