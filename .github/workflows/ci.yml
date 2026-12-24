@@ -32,17 +32,22 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: astral-sh/setup-uv@v5
       - name: Install project dependencies
-        run: uv pip install --system -e ".[dev]"
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
       - name: Run database migrations
-        run: alembic upgrade head
+        run: .venv/bin/alembic upgrade head
       - name: Ruff
-        run: ruff check .
+        run: .venv/bin/ruff check .
       - name: Pytest
         env:
           CODEPILOT_RUN_DB_TESTS: "1"
-        run: pytest -q
+        run: .venv/bin/pytest -q
 
   frontend:
     runs-on: ubuntu-latest
