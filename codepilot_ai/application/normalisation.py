@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from codepilot_ai.infrastructure.models import OutboxMessage
 
@@ -16,11 +16,11 @@ class NormalisedFinding:
     file_path: str
     line_number: int
     column_number: int
-    confidence: Optional[str] = None
-    finding_id: Optional[str] = None
+    confidence: str | None = None
+    finding_id: str | None = None
 
 
-def normalise_ruff(diag: Dict[str, Any]) -> NormalisedFinding:
+def normalise_ruff(diag: dict[str, Any]) -> NormalisedFinding:
     """Convert a Ruff diagnostic to a NormalisedFinding."""
     location = diag.get("location", {})
     return NormalisedFinding(
@@ -36,7 +36,7 @@ def normalise_ruff(diag: Dict[str, Any]) -> NormalisedFinding:
     )
 
 
-def normalise_bandit(diag: Dict[str, Any]) -> NormalisedFinding:
+def normalise_bandit(diag: dict[str, Any]) -> NormalisedFinding:
     """Convert a Bandit diagnostic to a NormalisedFinding."""
     location = diag.get("locations", [{}])[0].get("physicalLocation", {})
     region = location.get("region", {})
@@ -72,12 +72,12 @@ def finding_to_outbox(finding: NormalisedFinding, run_id: str) -> OutboxMessage:
 
 
 def normalise_and_publish(
-    diagnostics: List[Dict[str, Any]],
+    diagnostics: list[dict[str, Any]],
     run_id: str,
     normalise_fn,
-) -> List[OutboxMessage]:
+) -> list[OutboxMessage]:
     """Normalise a list of diagnostics and return OutboxMessage entries."""
-    messages: List[OutboxMessage] = []
+    messages: list[OutboxMessage] = []
     for diag in diagnostics:
         normalized = normalise_fn(diag)
         message = finding_to_outbox(normalized, run_id)

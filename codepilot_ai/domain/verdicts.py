@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from codepilot_ai.domain.symptom_extraction import Symptom, extract_symptom
 
@@ -26,14 +26,14 @@ class VerificationVerdict:
 
     verdict: Verdict
     reason: str
-    symptom: Optional[Symptom] = None
+    symptom: Symptom | None = None
     severity: str = "medium"  # low, medium, high, critical
     auto_transition: bool = True  # Whether the state machine can auto-transition
     target_status: str | None = None  # Target status if auto-transitioning
 
 
 def determine_verdict(
-    result: "ExecutionResult",
+    result: ExecutionResult,
     *,
     extract_symptom_flag: bool = True,
 ) -> VerificationVerdict:
@@ -77,7 +77,7 @@ def determine_verdict(
 
 
 def _verdict_from_exit_code(
-    result: "ExecutionResult", symptom: Optional[Symptom]
+    result: ExecutionResult, symptom: Symptom | None
 ) -> VerificationVerdict:
     """Determine verdict based on non-zero exit code."""
     error_message = symptom.error_message if symptom else result.stderr or result.stdout or "unknown error"

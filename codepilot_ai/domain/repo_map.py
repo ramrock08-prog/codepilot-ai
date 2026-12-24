@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Sequence
 
 from codepilot_ai.domain.python_symbols import PythonSymbol, extract_python_symbols
 from codepilot_ai.domain.snapshot import SourceFile
@@ -13,11 +13,11 @@ class RepoInfo:
     directory: str
     file_count: int = 0
     symbol_count: int = 0
-    symbols: List[PythonSymbol] = field(default_factory=list)
+    symbols: list[PythonSymbol] = field(default_factory=list)
 
 
-def build_repo_map(files: Sequence[SourceFile]) -> Dict[str, RepoInfo]:
-    result: Dict[str, RepoInfo] = {}
+def build_repo_map(files: Sequence[SourceFile]) -> dict[str, RepoInfo]:
+    result: dict[str, RepoInfo] = {}
     for item in files:
         directory = _top_level_directory(item.path)
         entry = result.setdefault(directory, RepoInfo(directory=directory))
@@ -29,8 +29,8 @@ def build_repo_map(files: Sequence[SourceFile]) -> Dict[str, RepoInfo]:
     return result
 
 
-def search_symbols(files: Sequence[SourceFile], query: str) -> List[PythonSymbol]:
-    matches: List[PythonSymbol] = []
+def search_symbols(files: Sequence[SourceFile], query: str) -> list[PythonSymbol]:
+    matches: list[PythonSymbol] = []
     for item in files:
         if item.language != "python":
             continue

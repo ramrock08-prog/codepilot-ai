@@ -250,7 +250,7 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Verification
 
 - `pytest -q`: 62 passed, 2 skipped (Postgres integration gated by `CODEPILOT_RUN_DB_TESTS=1`; Docker sandbox integration gated by `CODEPILOT_RUN_SANDBOX_TESTS=1`).
-- `ruff check codepilot_ai alembic scripts --select=E,F,I --ignore=E501`: clean.
+- `ruff check .`: clean (project config with E/F/I/UP/B rules).
 - Alembic `upgrade head` verified on fresh SQLite and on local PostgreSQL 17 in WSL Docker (revision `c7a1e9d2f4b0`).
 - Real Ollama + Docker end-to-end on the gcd sample: RCA 200 with resolved evidence in 4.8 s; patch proposal and verification executed; local 3B patch quality remains the limiting factor.
 - Wandbox backend smoke-tested for code execution and test runner parsing.

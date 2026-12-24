@@ -1,7 +1,7 @@
 import asyncio
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import text
@@ -43,7 +43,7 @@ def test_drain_once_marks_messages_published() -> None:
                             "org_id": org_id,
                             "topic": "test.topic",
                             "payload": f"p{i}",
-                            "created_at": datetime.now(timezone.utc),
+                            "created_at": datetime.now(UTC),
                         },
                     )
 

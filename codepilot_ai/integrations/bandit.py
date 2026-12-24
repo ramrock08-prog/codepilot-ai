@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 SARIF_VERSION = "2.1.0"
 
@@ -29,7 +29,7 @@ def _bandit_executable() -> str:
     return exe
 
 
-def _relative_path(filename: str, root: str) -> Optional[str]:
+def _relative_path(filename: str, root: str) -> str | None:
     """Return the path relative to root, or None if outside root."""
     if not filename:
         return None
@@ -44,7 +44,7 @@ def _relative_path(filename: str, root: str) -> Optional[str]:
         return None
 
 
-def run_bandit(paths: List[str]) -> List[Dict[str, Any]]:
+def run_bandit(paths: list[str]) -> list[dict[str, Any]]:
     """Run Bandit with JSON output and return the raw result list.
 
     Bandit releases are not consistent about SARIF support, so we consume its
@@ -74,7 +74,7 @@ def run_bandit(paths: List[str]) -> List[Dict[str, Any]]:
     return []
 
 
-def _sarif_rule(diag: Dict[str, Any]) -> Dict[str, Any]:
+def _sarif_rule(diag: dict[str, Any]) -> dict[str, Any]:
     rule_id = diag.get("rule_id") or "unknown"
     description = diag.get("description") or ""
     return {
@@ -86,11 +86,11 @@ def _sarif_rule(diag: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def normalize_bandit_diagnostics(
-    diagnostics: List[Dict[str, Any]], root: str
-) -> List[Dict[str, Any]]:
+    diagnostics: list[dict[str, Any]], root: str
+) -> list[dict[str, Any]]:
     """Normalise SARIF Bandit results, deduplicate and reject paths outside root."""
     seen: set[tuple[Any, ...]] = set()
-    normalized: List[Dict[str, Any]] = []
+    normalized: list[dict[str, Any]] = []
     for diag in diagnostics:
         if "locations" in diag:
             # SARIF result shape.
@@ -137,10 +137,10 @@ def normalize_bandit_diagnostics(
     return normalized
 
 
-def to_sarif_bandit(diagnostics: List[Dict[str, Any]], root: str) -> Dict[str, Any]:
+def to_sarif_bandit(diagnostics: list[dict[str, Any]], root: str) -> dict[str, Any]:
     """Convert normalised Bandit diagnostics to a SARIF 2.1.0 document."""
     results = []
-    rules_by_id: Dict[str, Dict[str, Any]] = {}
+    rules_by_id: dict[str, dict[str, Any]] = {}
     for diag in diagnostics:
         rule_id = str(diag.get("rule_id") or "unknown")
         rules_by_id.setdefault(rule_id, _sarif_rule(diag))
@@ -180,7 +180,7 @@ def to_sarif_bandit(diagnostics: List[Dict[str, Any]], root: str) -> Dict[str, A
     }
 
 
-def bandit_to_sarif(paths: List[str], root: str) -> Dict[str, Any]:
+def bandit_to_sarif(paths: list[str], root: str) -> dict[str, Any]:
     raw = run_bandit(paths)
     normalized = normalize_bandit_diagnostics(raw, root)
     return to_sarif_bandit(normalized, root)

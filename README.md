@@ -112,7 +112,12 @@ cd frontend; & F:\Tools\nodejs\npm.cmd install; & F:\Tools\nodejs\npm.cmd run bu
 ```
 
 Default dev API key: `dev-api-key`. Interactive API docs: <http://127.0.0.1:8000/docs>.
-The dashboard has a settings drawer for API key and tenant AI policy.
+The dashboard has a settings drawer for API key and tenant AI policy. A run's
+**Auto-fix & verify** button calls `/solve` (propose → test in sandbox → verify →
+retry with failure evidence, up to 2 attempts) and shows the latest patch and
+L0–L4 verification result. Configure a stronger provider by copying `.env.example`
+to `.env` and setting `CODEPILOT_AI_PROVIDER=gemini` plus `CODEPILOT_GEMINI_API_KEY`
+(and `external_allowed` + allowlist for the tenant).
 
 ### Running without PostgreSQL
 
@@ -129,15 +134,17 @@ $env:CODEPILOT_DATABASE_URL_SYNC = "sqlite:///F:/codepilot-ai/tmp/dev.db"
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\ruff.exe check codepilot_ai alembic scripts --select=E,F,I --ignore=E501
+.\.venv\Scripts\ruff.exe check .
 $env:CODEPILOT_RUN_SANDBOX_TESTS = "1"
 .\.venv\Scripts\python.exe -m pytest codepilot_ai/tests/test_sandbox.py -q   # real Docker sandbox tests
 cd frontend; & F:\Tools\nodejs\npm.cmd run lint; & F:\Tools\nodejs\npm.cmd run build
 ```
 
-- Backend: **62 tests pass**, 2 skipped by default (PostgreSQL integration when
-  `CODEPILOT_RUN_DB_TESTS!=1`, Docker sandbox integration when
-  `CODEPILOT_RUN_SANDBOX_TESTS!=1`).
+- Backend: **62 tests pass**, 2 skipped by default (PostgreSQL outbox integration
+  when `CODEPILOT_RUN_DB_TESTS!=1`, Docker sandbox integration when
+  `CODEPILOT_RUN_SANDBOX_TESTS!=1`). CI enables the PostgreSQL flag against its
+  Postgres service; Docker sandbox integration tests run locally with
+  `CODEPILOT_RUN_SANDBOX_TESTS=1` (verified: 5/5 sandbox tests pass).
 - CI (`.github/workflows/ci.yml`) runs backend migrations + Ruff + pytest with
   PostgreSQL/Valkey services, plus frontend lint and build.
 

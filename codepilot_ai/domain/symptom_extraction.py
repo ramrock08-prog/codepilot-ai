@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from codepilot_ai.sandbox_runner.execution import ExecutionResult
@@ -14,7 +14,7 @@ class Symptom:
 
     error_type: str
     error_message: str
-    patterns: List[str] = field(default_factory=list)
+    patterns: list[str] = field(default_factory=list)
     stdout: str = ""
     stderr: str = ""
     exit_code: int = 0
@@ -30,7 +30,7 @@ class Symptom:
     is_keyboard_interrupt: bool = False
 
 
-def extract_symptom(result: "ExecutionResult") -> Symptom:
+def extract_symptom(result: ExecutionResult) -> Symptom:
     """Extract structured symptom from an ExecutionResult.
 
     Parses stdout/stderr to identify error types and messages,
@@ -145,7 +145,7 @@ def _extract_error_message(text: str, error_type: str) -> str:
     return meaningful_lines[-1]
 
 
-def _extract_patterns(text: str) -> List[str]:
+def _extract_patterns(text: str) -> list[str]:
     """Extract useful patterns from the output text."""
     patterns = []
     lower = text.lower()

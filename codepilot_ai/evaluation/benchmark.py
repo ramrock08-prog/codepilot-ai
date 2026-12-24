@@ -15,7 +15,7 @@ import tempfile
 import time
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -260,7 +260,7 @@ def _summarise(outcomes: list[TaskOutcome], *, provider: str, model: str) -> dic
     return {
         "provider": provider,
         "model": model,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "tasks_total": total,
         "schema_valid": schema_valid,
         "schema_valid_rate": round(schema_valid / total, 3) if total else 0.0,
@@ -277,7 +277,7 @@ def _summarise(outcomes: list[TaskOutcome], *, provider: str, model: str) -> dic
 def save_results(result: dict[str, Any], output_dir: Path | None = None) -> Path:
     target_dir = output_dir or (DEFAULT_BENCHMARK_ROOT.parents[2] / "results")
     target_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     filename = f"{result['provider']}_{result['model'].replace(':', '-').replace('/', '-')}_{stamp}.json"
     path = target_dir / filename
     path.write_text(json.dumps(result, indent=2, default=str), encoding="utf-8")

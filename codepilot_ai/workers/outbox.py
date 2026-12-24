@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +38,7 @@ async def drain_once(
     )
     for row in rows:
         await publish(row.topic, row.payload)
-        row.published_at = datetime.now(timezone.utc)
+        row.published_at = datetime.now(UTC)
         row.attempts += 1
     await session.commit()
     return len(rows)

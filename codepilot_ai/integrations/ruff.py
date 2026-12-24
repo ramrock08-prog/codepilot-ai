@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 SARIF_VERSION = "2.1.0"
 
@@ -20,7 +20,7 @@ def _ruff_executable() -> str:
     return exe
 
 
-def run_ruff(paths: List[str]) -> List[Dict[str, Any]]:
+def run_ruff(paths: list[str]) -> list[dict[str, Any]]:
     """Run Ruff in JSON mode and return the raw diagnostic list."""
     if not paths:
         return []
@@ -41,7 +41,7 @@ def run_ruff(paths: List[str]) -> List[Dict[str, Any]]:
     return data if isinstance(data, list) else []
 
 
-def _relative_path(filename: str, root: str) -> Optional[str]:
+def _relative_path(filename: str, root: str) -> str | None:
     """Return the path relative to root, or None if outside root."""
     path = Path(filename)
     try:
@@ -50,10 +50,10 @@ def _relative_path(filename: str, root: str) -> Optional[str]:
         return None
 
 
-def normalize_diagnostics(diagnostics: List[Dict[str, Any]], root: str) -> List[Dict[str, Any]]:
+def normalize_diagnostics(diagnostics: list[dict[str, Any]], root: str) -> list[dict[str, Any]]:
     """Deduplicate diagnostics and reject paths outside root."""
     seen = set()
-    normalized: List[Dict[str, Any]] = []
+    normalized: list[dict[str, Any]] = []
     for diag in diagnostics:
         filename = diag.get("filename")
         if filename is None:
@@ -71,7 +71,7 @@ def normalize_diagnostics(diagnostics: List[Dict[str, Any]], root: str) -> List[
     return normalized
 
 
-def _sarif_rule(diag: Dict[str, Any]) -> Dict[str, Any]:
+def _sarif_rule(diag: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": diag.get("code") or "unknown",
         "shortDescription": {"text": diag.get("message") or ""},
@@ -80,10 +80,10 @@ def _sarif_rule(diag: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def to_sarif(diagnostics: List[Dict[str, Any]], root: str) -> Dict[str, Any]:
+def to_sarif(diagnostics: list[dict[str, Any]], root: str) -> dict[str, Any]:
     """Convert normalized Ruff diagnostics to a SARIF 2.1.0 document."""
     results = []
-    rules_by_id: Dict[str, Dict[str, Any]] = {}
+    rules_by_id: dict[str, dict[str, Any]] = {}
     for diag in diagnostics:
         rule_id = diag.get("code") or "unknown"
         rules_by_id.setdefault(rule_id, _sarif_rule(diag))
@@ -128,7 +128,7 @@ def to_sarif(diagnostics: List[Dict[str, Any]], root: str) -> Dict[str, Any]:
     }
 
 
-def ruff_to_sarif(paths: List[str], root: str) -> Dict[str, Any]:
+def ruff_to_sarif(paths: list[str], root: str) -> dict[str, Any]:
     raw = run_ruff(paths)
     normalized = normalize_diagnostics(raw, root)
     return to_sarif(normalized, root)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ class PatchResult:
     success: bool
     patched_code: str
     patch_applied: str | None = None
-    errors: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
     unchanged: bool = False
 
 
@@ -206,8 +206,8 @@ def _apply_simple_unified_patch(code: str, patch: str) -> PatchResult:
 
 
 def _apply_single_hunk(
-    code_lines: List[str], hunk_lines: List[str], offset: int = 0
-) -> List[str]:
+    code_lines: list[str], hunk_lines: list[str], offset: int = 0
+) -> list[str]:
     """Apply a single hunk of unified diff to code lines."""
     # Parse hunk: @@ -old_start [+old_count] [+new_start [+new_count]]
     # First line should be the hunk header
@@ -422,10 +422,10 @@ def generate_unified_patch(
 def verify_patch_application(
     original_code: str,
     patched_code: str,
-    expected_changes: List[str],
+    expected_changes: list[str],
     *,
     tolerance: float = 0.1,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Verify that a patch was applied correctly.
 
     Args:

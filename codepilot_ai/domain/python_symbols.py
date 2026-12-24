@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List
 
 from tree_sitter import Language, Parser
 from tree_sitter_python import language as python_language
@@ -33,10 +32,10 @@ def _get_parser() -> Parser:
     return _parser
 
 
-def extract_python_symbols(source: bytes, path: str) -> List[PythonSymbol]:
+def extract_python_symbols(source: bytes, path: str) -> list[PythonSymbol]:
     parser = _get_parser()
     tree = parser.parse(source)
-    symbols: List[PythonSymbol] = []
+    symbols: list[PythonSymbol] = []
 
     def visit(node, prefix: str) -> None:
         for child in node.children:
@@ -67,5 +66,5 @@ def extract_python_symbols(source: bytes, path: str) -> List[PythonSymbol]:
     return symbols
 
 
-def extract_file_symbols(source: bytes, path: str) -> List[PythonSymbol]:
+def extract_file_symbols(source: bytes, path: str) -> list[PythonSymbol]:
     return extract_python_symbols(source, path)

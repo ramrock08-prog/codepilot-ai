@@ -15,7 +15,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Generic, TypeVar
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
@@ -71,7 +71,7 @@ class ProfileStep:
 
 
 @dataclass(slots=True)
-class GatewayResult(Generic[T]):
+class GatewayResult[T: BaseModel]:
     data: T
     provider: str
     model: str
@@ -477,7 +477,7 @@ class ModelGateway:
         await self.session.flush()
 
 
-def _validate(
+def _validate[T: BaseModel](
     text: str, schema: type[T], extra_validator: Callable[[T], None] | None
 ) -> tuple[T | None, str]:
     try:
@@ -496,7 +496,7 @@ def _validate(
     return parsed, ""
 
 
-def _runs_validator(validator: Callable[[T], None], value: T) -> bool:
+def _runs_validator[T: BaseModel](validator: Callable[[T], None], value: T) -> bool:
     try:
         validator(value)
     except ValueError:
