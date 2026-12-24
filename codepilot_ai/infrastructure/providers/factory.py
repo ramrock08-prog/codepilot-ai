@@ -26,7 +26,13 @@ def build_providers(config: Settings | None = None) -> dict[str, LLMProvider]:
 def build_gateway(
     session: AsyncSession | None = None, config: Settings | None = None
 ) -> ModelGateway:
-    from codepilot_ai.application.model_gateway import ModelGateway
+    from codepilot_ai.application.model_gateway import ModelGateway, _CircuitBreaker
 
     cfg = config or default_settings
-    return ModelGateway(build_providers(cfg), cfg, session=session)
+    # One breaker per process so repeated outages stay open across requests.
+    global _SHARED_BREAKER
+    try:
+        breaker = _SHARED_BREAKER
+    except NameError:
+        breaker = _SHARED_BREAKER = _CircuitBreaker()
+    return ModelGateway(build_providers(cfg), cfg, session=session, breaker=breaker)

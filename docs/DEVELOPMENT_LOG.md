@@ -249,7 +249,7 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 
 ### Verification
 
-- `pytest -q`: 62 passed, 2 skipped (Postgres integration gated by `CODEPILOT_RUN_DB_TESTS=1`; Docker sandbox integration gated by `CODEPILOT_RUN_SANDBOX_TESTS=1`).
+- `pytest -q`: 66 passed, 2 skipped (Postgres integration gated by `CODEPILOT_RUN_DB_TESTS=1`; Docker sandbox integration gated by `CODEPILOT_RUN_SANDBOX_TESTS=1`).
 - `ruff check .`: clean (project config with E/F/I/UP/B rules).
 - Alembic `upgrade head` verified on fresh SQLite and on local PostgreSQL 17 in WSL Docker (revision `c7a1e9d2f4b0`).
 - Real Ollama + Docker end-to-end on the gcd sample: RCA 200 with resolved evidence in 4.8 s; patch proposal and verification executed; local 3B patch quality remains the limiting factor.
@@ -267,3 +267,14 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 - Created Render Postgres `codepilot-db` (free, Oregon, Postgres 17) and Docker web service `codepilot-ai` at https://codepilot-ai-y0ts.onrender.com from the public GitHub repo.
 - First public check showed Wandbox returning HTTP 403 from Render's network (Cloudflare block) -> execution returned `sandbox_unavailable`. Added `sandbox_runner/paizaio.py` (PaizaIO guest runner API, backend label `paizaio`) and switched the public service env to `CODEPILOT_SANDBOX_BACKEND=paizaio`; verified locally and on the public URL.
 - Public instance runs Gemini `gemini-3.5-flash-lite` (external_allowed, allowlist gemini) and demo API key `dev-api-key`; code execution and prompts go to third-party PaizaIO/Gemini for the demo.
+
+## 2026-12-25 - Edge-case audit and hardening pass
+
+- Artifact, event, run and model-call timestamps now use a Python-side microsecond UTC default in addition to the DB server default. This fixes latest-artifact/event ordering ambiguity within one transaction (PostgreSQL `now()` is transaction-constant; SQLite CURRENT_TIMESTAMP has one-second resolution).
+- `PATCH /api/v1/runs/{id}` updates `goal`, `source_code` and `test_code`; the dashboard now syncs edited source/tests before AI actions so Analyze/Propose/Generate/Review/Auto-fix use the current editor content and Auto-fix works with newly typed tests.
+- `POST /runs/{id}/sandbox-execute`, `/verify`, `/security-scan` and `/patch-execute` now accept an omitted JSON body instead of returning 422.
+- `/readyz` treats Valkey as optional (`optional_unavailable`) and only returns 503 when the database check fails.
+- Gemini/OpenAI-compatible provider retries with `json_object` if a server rejects `json_schema`; shared circuit breaker persists across requests in the process.
+- RCA evidence IDs are accepted case-insensitively; generated tests reject `import pytest` so the stdlib sandbox runner never gets an unrunnable file.
+- Duplicate project slug races return 409 in both project endpoints.
+- Added regression tests (66 passed, 2 skipped; sandbox integration 5/5).

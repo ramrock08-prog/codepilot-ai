@@ -55,6 +55,12 @@ class RunResponse(BaseModel):
     updated_at: datetime
 
 
+class RunUpdateRequest(BaseModel):
+    goal: str | None = Field(default=None, min_length=1, max_length=2000)
+    source_code: str | None = Field(default=None, max_length=100000)
+    test_code: str | None = Field(default=None, max_length=100000)
+
+
 class RunTransitionRequest(BaseModel):
     to_status: RunStatus
     reason: str | None = Field(default=None, max_length=1000)
@@ -187,6 +193,25 @@ async def get_run_endpoint(
     return _to_response(run)
 
 
+@router.patch("/{run_id}", response_model=RunResponse)
+async def update_run_endpoint(
+    run_id: uuid.UUID,
+    body: RunUpdateRequest,
+    tenant: TenantDep,
+    session: DbSession,
+) -> RunResponse:
+    run = await get_run(session, org_id=tenant.tenant_id, run_id=run_id)
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="run not found")
+    fields = body.model_dump(exclude_unset=True)
+    for name in ("goal", "source_code", "test_code"):
+        if name in fields:
+            setattr(run, name, fields[name])
+    await session.commit()
+    await session.refresh(run)
+    return _to_response(run)
+
+
 @router.post("/{run_id}/transition", response_model=RunResponse)
 async def transition_run_endpoint(
     run_id: uuid.UUID,
@@ -215,24 +240,25 @@ async def transition_run_endpoint(
 @router.post("/{run_id}/sandbox-execute")
 async def sandbox_execute_endpoint(
     run_id: uuid.UUID,
-    body: SandboxExecuteRequest,
     tenant: TenantDep,
     session: DbSession,
+    body: SandboxExecuteRequest | None = None,
 ) -> dict[str, object]:
     run = await get_run(session, org_id=tenant.tenant_id, run_id=run_id)
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="run not found")
-    code = body.code if body.code is not None else (run.source_code or run.goal)
+    request = body or SandboxExecuteRequest()
+    code = request.code if request.code is not None else (run.source_code or run.goal)
     if not code.strip():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="code field is required")
-    test_code = body.test_code if body.test_code is not None else run.test_code
+    test_code = request.test_code if request.test_code is not None else run.test_code
     result = await execute_sandbox(
         session,
         org_id=tenant.tenant_id,
         run_id=run_id,
         code=code,
         test_code=test_code,
-        timeout=body.timeout,
+        timeout=request.timeout,
     )
     payload = result.to_dict()
     verdict = determine_verdict(result, extract_symptom_flag=True)
@@ -245,17 +271,18 @@ async def sandbox_execute_endpoint(
 @router.post("/{run_id}/patch-execute")
 async def patch_execute_endpoint(
     run_id: uuid.UUID,
-    body: PatchExecuteRequest,
     tenant: TenantDep,
     session: DbSession,
+    body: PatchExecuteRequest | None = None,
 ) -> dict[str, object]:
     run = await get_run(session, org_id=tenant.tenant_id, run_id=run_id)
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="run not found")
+    request = body or PatchExecuteRequest()
     original = run.source_code or run.goal
-    patched_code = body.patched_code
-    if not patched_code and body.patch:
-        patch_result = apply_patch(original, body.patch, method="unified")
+    patched_code = request.patched_code
+    if not patched_code and request.patch:
+        patch_result = apply_patch(original, request.patch, method="unified")
         if not patch_result.success:
             return {
                 "success": False,
@@ -282,8 +309,8 @@ async def patch_execute_endpoint(
             org_id=tenant.tenant_id,
             run_id=run_id,
             code=patched_code,
-            test_code=body.test_code or run.test_code,
-            timeout=body.timeout,
+            test_code=request.test_code or run.test_code,
+            timeout=request.timeout,
         )
     except Exception as exc:
         raise HTTPException(

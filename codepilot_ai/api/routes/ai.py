@@ -196,12 +196,13 @@ async def review_endpoint(
 
 @router.post("/runs/{run_id}/verify")
 async def verify_endpoint(
-    run_id: uuid.UUID, body: VerifyRequest, tenant: TenantDep, session: DbSession
+    run_id: uuid.UUID, tenant: TenantDep, session: DbSession, body: VerifyRequest | None = None
 ) -> dict[str, Any]:
     run = await _require_run(session, tenant, run_id)
     original_code = run.source_code or run.goal
+    request = body or VerifyRequest()
 
-    patched_code = body.patched_code
+    patched_code = request.patched_code
     if not patched_code:
         patch_artifact = await get_latest_artifact(
             session, org_id=tenant.tenant_id, run_id=run_id, kind="patch"
@@ -214,14 +215,14 @@ async def verify_endpoint(
             detail="no patch to verify: provide patched_code or generate a patch proposal first",
         )
 
-    generated_tests = body.generated_tests
+    generated_tests = request.generated_tests
     if generated_tests is None:
         tests_artifact = await get_latest_artifact(
             session, org_id=tenant.tenant_id, run_id=run_id, kind="tests"
         )
         if tests_artifact is not None:
             generated_tests = str(json.loads(tests_artifact.content).get("tests") or "")
-    test_code = body.test_code if body.test_code is not None else (run.test_code or "")
+    test_code = request.test_code if request.test_code is not None else (run.test_code or "")
 
     report = await asyncio.to_thread(
         verify_patch,
@@ -370,10 +371,10 @@ async def solve_endpoint(
 
 @router.post("/runs/{run_id}/security-scan")
 async def security_scan_endpoint(
-    run_id: uuid.UUID, body: SecurityScanRequest, tenant: TenantDep, session: DbSession
+    run_id: uuid.UUID, tenant: TenantDep, session: DbSession, body: SecurityScanRequest | None = None
 ) -> dict[str, Any]:
     run = await _require_run(session, tenant, run_id)
-    code = body.code
+    code = body.code if body else None
     if code is None:
         patch_artifact = await get_latest_artifact(
             session, org_id=tenant.tenant_id, run_id=run_id, kind="patch"

@@ -9,6 +9,7 @@ from __future__ import annotations
 import ast
 import difflib
 import json
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -167,12 +168,13 @@ async def analyze_run(
         unknown: list[str] = []
         for item in data.evidence:
             value = item.strip()
-            if value in candidate_map:
-                resolved.append(candidate_map[value])
+            upper_value = value.upper()
+            if upper_value in candidate_map:
+                resolved.append(candidate_map[upper_value])
                 continue
             # Also accept an exact quote if the model copied one, or a
             # candidate-prefixed string like "E3: return ...".
-            head = value.split(" ", 1)[0].rstrip(":")
+            head = value.split(" ", 1)[0].rstrip(":").upper()
             if head in candidate_map:
                 resolved.append(candidate_map[head])
                 continue
@@ -350,6 +352,8 @@ async def generate_tests(
             raise ValueError(f"tests are not valid Python: {exc}") from exc
         if "def test_" not in data.tests:
             raise ValueError("tests must define at least one function named test_*")
+        if re.search(r"^\s*(?:import|from)\s+pytest\b", data.tests, re.MULTILINE):
+            raise ValueError("tests must not import pytest; use plain assert functions")
 
     prompt = (
         "Write regression tests for the Python code below. The tests will be executed by a "

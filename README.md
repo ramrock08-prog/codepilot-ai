@@ -143,7 +143,7 @@ $env:CODEPILOT_RUN_SANDBOX_TESTS = "1"
 cd frontend; & F:\Tools\nodejs\npm.cmd run lint; & F:\Tools\nodejs\npm.cmd run build
 ```
 
-- Backend: **62 tests pass**, 2 skipped by default (PostgreSQL outbox integration
+- Backend: **66 tests pass**, 2 skipped by default (PostgreSQL outbox integration
   when `CODEPILOT_RUN_DB_TESTS!=1`, Docker sandbox integration when
   `CODEPILOT_RUN_SANDBOX_TESTS!=1`). CI enables the PostgreSQL flag against its
   Postgres service; Docker sandbox integration tests run locally with

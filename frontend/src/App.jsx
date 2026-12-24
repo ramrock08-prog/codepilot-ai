@@ -8,6 +8,8 @@ import { api, errorMessage, getApiKey, setApiKey as persistApiKey } from "./api.
 import { buildSecurityPayload, buildVerifyPayload, latestArtifact } from "./utils.js";
 
 const AI_ACTIONS = new Set(["analyze", "propose-patch", "generate-tests", "review", "solve"]);
+// AI actions read the saved run source/tests, so sync editor edits first.
+const EDITOR_SYNC_ACTIONS = new Set(["analyze", "propose-patch", "generate-tests", "review", "solve"]);
 
 const ACTION_ERROR_TITLES = {
   solve: "Auto-fix failed",
@@ -500,6 +502,21 @@ export default function App() {
     setNotice(null);
 
     try {
+      if (EDITOR_SYNC_ACTIONS.has(action)) {
+        const currentRun = state.run || {};
+        const nextSource = state.sourceCode ?? "";
+        const nextTests = state.testCode ?? "";
+        if (
+          nextSource !== (currentRun.source_code ?? "") ||
+          nextTests !== (currentRun.test_code ?? "")
+        ) {
+          const updated = await api.updateRun(runId, {
+            source_code: nextSource,
+            test_code: nextTests,
+          });
+          if (updated) patchRunState(runId, { run: { ...currentRun, ...updated } });
+        }
+      }
       switch (action) {
         case "execute": {
           const result = await api.sandboxExecute(runId, {

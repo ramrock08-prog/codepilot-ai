@@ -60,7 +60,7 @@ Steps:
 | Sandbox | Hardened Docker container (`backend="docker"`, Tier 0) | Remote PaizaIO (`backend="paizaio"`) because Render containers have no Docker daemon |
 | AI provider | Ollama local (`llama3.2:latest`) | Gemini OpenAI-compatible API (external, allowlisted by default policy) |
 | Data | Stays on the machine | Code snippets and prompts are sent to PaizaIO / Gemini; do not use for private repositories |
-| Valkey | Available in docker-compose | Optional; `/healthz` is used for Render health checks, `/readyz` reports `valkey: error` without it |
+| Valkey | Available in docker-compose | Optional; `/healthz` is used for Render health checks, `/readyz` reports `valkey: optional_unavailable` without it and still returns 200 when the database is healthy |
 
 `gVisor` (Tier 1) can be enabled on a dedicated Linux host with
 `CODEPILOT_SANDBOX_RUNTIME=runsc`; the runner passes `--runtime runsc` and fails

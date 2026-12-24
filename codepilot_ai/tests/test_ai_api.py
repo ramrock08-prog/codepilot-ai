@@ -316,6 +316,108 @@ def test_ai_policy_and_status_endpoints(client: TestClient, auth_headers: dict[s
     assert invalid.status_code == 400
 
 
+def test_patch_run_updates_editor_content_and_body_optional_endpoints(
+    client: TestClient,
+    auth_headers: dict[str, str],
+    project_id: uuid.UUID,
+    monkeypatch,
+) -> None:
+    run = _create_run(client, auth_headers, project_id)
+    run_id = run["id"]
+    new_code = "def gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n"
+    new_tests = "def test_gcd():\n    assert solution.gcd(35, 21) == 7\n"
+    updated = client.patch(
+        f"/api/v1/runs/{run_id}",
+        headers=auth_headers,
+        json={"goal": "Issues with gcd", "source_code": new_code, "test_code": new_tests},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["source_code"] == new_code
+    assert updated.json()["test_code"] == new_tests
+    assert updated.json()["goal"] == "Issues with gcd"
+
+    missing = client.patch(
+        f"/api/v1/runs/{uuid.uuid4()}", headers=auth_headers, json={"goal": "x"}
+    )
+    assert missing.status_code == 404
+
+    monkeypatch.setattr(
+        ai_routes,
+        "verify_patch",
+        lambda **kwargs: VerificationReport(
+            verdict="verified",
+            summary="verified",
+            checks=[VerificationCheck("L0", "syntax", "passed", "ok")],
+        ),
+    )
+    # No JSON body at all (previously returned 422).
+    verification = client.post(f"/api/v1/runs/{run_id}/verify", headers=auth_headers)
+    assert verification.status_code == 400  # no patch proposal exists yet
+    patch = client.post(
+        f"/api/v1/runs/{run_id}/verify",
+        headers=auth_headers,
+        json={"patched_code": FIXED},
+    )
+    assert patch.status_code == 200
+    assert patch.json()["verdict"] == "verified"
+
+    scan = client.post(f"/api/v1/runs/{run_id}/security-scan", headers=auth_headers)
+    assert scan.status_code == 200
+    assert "findings" in scan.json()["content"]
+
+
+def test_project_slug_conflict_returns_409(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    payload = {"name": "Test Project", "slug": "test-project-dup"}
+    first = client.post("/api/v1/projects", headers=auth_headers, json=payload)
+    assert first.status_code == 201
+    second = client.post("/api/v1/projects", headers=auth_headers, json=payload)
+    assert second.status_code == 409
+
+
+def test_latest_artifact_keeps_insertion_order_within_same_second() -> None:
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from codepilot_ai.application.ai_workflows import add_artifact, get_latest_artifact
+    from codepilot_ai.infrastructure.database import Base
+    from codepilot_ai.infrastructure.models import Organization, Project, Run
+
+    async def scenario() -> None:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        try:
+            async with AsyncSession(engine, expire_on_commit=False) as session:
+                org_id = uuid.uuid4()
+                session.add(Organization(id=org_id, name="T", slug="t-order"))
+                await session.flush()
+                project = Project(id=uuid.uuid4(), org_id=org_id, name="P", slug="p")
+                session.add(project)
+                await session.flush()
+                run = Run(id=uuid.uuid4(), org_id=org_id, project_id=project.id, goal="g")
+                session.add(run)
+                await session.flush()
+                first = await add_artifact(
+                    session, org_id=org_id, run_id=run.id, kind="patch", content={"n": 1}
+                )
+                second = await add_artifact(
+                    session, org_id=org_id, run_id=run.id, kind="patch", content={"n": 2}
+                )
+                latest = await get_latest_artifact(
+                    session, org_id=org_id, run_id=run.id, kind="patch"
+                )
+                assert latest is not None
+                assert latest.id == second.id
+                assert latest.id != first.id
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
+
 def test_workspace_lists_projects_runs_and_events(
     client: TestClient, auth_headers: dict[str, str], project_id: uuid.UUID
 ) -> None:

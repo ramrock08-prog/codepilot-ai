@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 
 from codepilot_ai.api.deps import DbSession, TenantDep
 from codepilot_ai.infrastructure.models import Organization, Project
@@ -62,7 +63,13 @@ async def create_project(
         description=body.description,
     )
     session.add(project)
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="project slug already exists"
+        ) from exc
     await session.refresh(project)
     return ProjectResponse(
         id=project.id,

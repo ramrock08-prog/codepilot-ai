@@ -33,8 +33,10 @@ async def readyz(session: DbSession, response: Response) -> dict[str, str]:
             await redis_client.ping()
             checks["valkey"] = "ok"
         except Exception:
-            checks["valkey"] = "error"
+            # The API still serves reads, writes and AI workflows without Valkey;
+            # the outbox worker is the only consumer that needs it.
+            checks["valkey"] = "optional_unavailable"
 
-    if any(value not in ("ok", "not_configured") for value in checks.values()):
+    if checks.get("database") != "ok":
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return checks

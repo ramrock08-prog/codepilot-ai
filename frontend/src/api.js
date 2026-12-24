@@ -146,6 +146,8 @@ export const api = {
       headers: { "Idempotency-Key": makeIdempotencyKey() },
     }),
   getRun: (runId) => request(`/runs/${encodeURIComponent(runId)}`),
+  updateRun: (runId, payload) =>
+    request(`/runs/${encodeURIComponent(runId)}`, { method: "PATCH", body: payload }),
 
   sandboxExecute: (runId, payload) =>
     request(`/runs/${encodeURIComponent(runId)}/sandbox-execute`, {
