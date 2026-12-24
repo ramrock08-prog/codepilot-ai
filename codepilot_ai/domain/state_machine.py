@@ -37,7 +37,8 @@ _TRANSITIONS: dict[RunStatus, set[RunStatus]] = {
     },
     RunStatus.AWAITING_APPROVAL: {RunStatus.RUNNING, RunStatus.CANCELLED, RunStatus.FAILED},
     RunStatus.SUCCEEDED: set(),
-    RunStatus.FAILED: set(),
+    # A failed reproduction run can be reopened when a verified patch is applied.
+    RunStatus.FAILED: {RunStatus.RUNNING},
     RunStatus.CANCELLED: set(),
 }
 

@@ -16,6 +16,7 @@ from codepilot_ai.domain.state_machine import (
         (RunStatus.AWAITING_APPROVAL, RunStatus.RUNNING),
         (RunStatus.RUNNING, RunStatus.SUCCEEDED),
         (RunStatus.QUEUED, RunStatus.CANCELLED),
+        (RunStatus.FAILED, RunStatus.RUNNING),
     ],
 )
 def test_valid_transitions(current: RunStatus, target: RunStatus) -> None:

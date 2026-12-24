@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from codepilot_ai.infrastructure.models import Finding, OutboxMessage
+from codepilot_ai.infrastructure.models import OutboxMessage
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +23,6 @@ class NormalisedFinding:
 def normalise_ruff(diag: Dict[str, Any]) -> NormalisedFinding:
     """Convert a Ruff diagnostic to a NormalisedFinding."""
     location = diag.get("location", {})
-    end_location = diag.get("end_location", {})
     return NormalisedFinding(
         rule_id=diag.get("code") or "unknown",
         severity=diag.get("severity", "error"),

@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 
 revision: str = 'bd5eb75039bd'
 down_revision: str | None = 'ea7e005f69f0'
@@ -34,7 +34,7 @@ def upgrade() -> None:
     sa.Column('column_number', sa.Integer(), nullable=False),
     sa.Column('confidence', sa.String(length=16), nullable=True),
     sa.Column('status', sa.String(length=32), nullable=False),
-    sa.Column('detected_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('detected_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     sa.Column('resolved_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['org_id'], ['organizations.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['run_id'], ['runs.id'], ondelete='CASCADE'),

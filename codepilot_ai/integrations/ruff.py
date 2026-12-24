@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -12,6 +13,9 @@ SARIF_VERSION = "2.1.0"
 def _ruff_executable() -> str:
     exe = shutil.which("ruff")
     if exe is None:
+        candidate = Path(sys.executable).parent / ("ruff.exe" if sys.platform == "win32" else "ruff")
+        if candidate.exists():
+            return str(candidate)
         raise RuntimeError("ruff executable not found on PATH")
     return exe
 
@@ -82,7 +86,7 @@ def to_sarif(diagnostics: List[Dict[str, Any]], root: str) -> Dict[str, Any]:
     rules_by_id: Dict[str, Dict[str, Any]] = {}
     for diag in diagnostics:
         rule_id = diag.get("code") or "unknown"
-        rule = rules_by_id.setdefault(rule_id, _sarif_rule(diag))
+        rules_by_id.setdefault(rule_id, _sarif_rule(diag))
         loc = diag.get("location", {})
         end_loc = diag.get("end_location", {})
         rel = diag.get("relative_path", "")

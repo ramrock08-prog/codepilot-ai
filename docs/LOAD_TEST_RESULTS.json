@@ -1,0 +1,31 @@
+{
+  "base_url": "http://127.0.0.1:8010",
+  "requests": 90,
+  "concurrency": 10,
+  "errors": 0,
+  "wall_seconds": 1.594,
+  "requests_per_second": 56.5,
+  "endpoints": {
+    "/healthz": {
+      "count": 30,
+      "avg_ms": 154.57,
+      "p50_ms": 112.34,
+      "p95_ms": 372.49,
+      "max_ms": 487.57
+    },
+    "/api/v1/projects": {
+      "count": 30,
+      "avg_ms": 146.99,
+      "p50_ms": 139.28,
+      "p95_ms": 268.47,
+      "max_ms": 304.36
+    },
+    "/api/v1/runs?limit=10": {
+      "count": 30,
+      "avg_ms": 146.52,
+      "p50_ms": 133.06,
+      "p95_ms": 275.15,
+      "max_ms": 305.75
+    }
+  }
+}

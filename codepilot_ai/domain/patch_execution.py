@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import re
-import subprocess
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
-
 import logging
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
 
@@ -69,9 +67,6 @@ def _apply_unified_patch(code: str, patch: str) -> PatchResult:
     patch_lines = patch.split("\n")
 
     # Parse the unified diff header
-    old_file = None
-    new_file = None
-    hunk_starts = []
     hunks = []
 
     i = 0
@@ -80,9 +75,9 @@ def _apply_unified_patch(code: str, patch: str) -> PatchResult:
 
         # Parse --- / +++ headers
         if line.startswith("--- "):
-            old_file = line[4:].strip()
+            _old_file = line[4:].strip()
         elif line.startswith("+++ "):
-            new_file = line[4:].strip()
+            _new_file = line[4:].strip()
 
         # Parse hunk header (@@ ...)
         elif line.startswith("@@"):
@@ -142,7 +137,11 @@ def _apply_simple_unified_patch(code: str, patch: str) -> PatchResult:
     # This is a best-effort approach
 
     # Look for the first meaningful change line (starting with space, +, or -)
-    change_lines = [l for l in patch_lines if l.startswith((" ", "+", "-")) and not l.startswith(("---", "+++", "@@"))]
+    change_lines = [
+        line
+        for line in patch_lines
+        if line.startswith((" ", "+", "-")) and not line.startswith(("---", "+++", "@@"))
+    ]
 
     if not change_lines:
         return PatchResult(success=False, patched_code=code, errors=["No change lines found in patch"])
@@ -235,7 +234,6 @@ def _apply_single_hunk(
         i += 1
 
     # Apply removals first (in reverse order to preserve indices)
-    removed_set = set(removed_indices)
     # Apply additions after the old start, adjusting for removals
 
     new_lines = []

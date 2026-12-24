@@ -25,3 +25,27 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://codepilot:changeme@postgres:5432/codepilot
+      CODEPILOT_VALKEY_URL: redis://valkey:6379/0
+      CODEPILOT_API_KEY: dev-api-key
+      CODEPILOT_AI_PROVIDER: ollama
+      CODEPILOT_OLLAMA_URL: http://host.docker.internal:11434
+      CODEPILOT_OLLAMA_MODEL: llama3.2:latest
+      CODEPILOT_AI_FALLBACK_PROVIDER: gemini
+      CODEPILOT_GEMINI_API_KEY: ${CODEPILOT_GEMINI_API_KEY:-}
+      CODEPILOT_SANDBOX_BACKEND: wandbox
+      CODEPILOT_SANDBOX_RUNTIME: ""
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy

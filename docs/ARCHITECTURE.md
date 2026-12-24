@@ -1,6 +1,6 @@
 # CodePilot AI Architecture
 
-> **Status: Phase 1 approved (2026-12-18).** This document summarises the agreed direction. Detailed decisions live in [ADRs](adr/README.md). Nothing described here is implemented yet; implementation phases are listed in section 11.
+> **Status: implemented through Phases 0-14 at MVP/demo level (2026-12-25).** This document summarises the agreed direction. Detailed decisions live in [ADRs](adr/README.md). Per-phase implementation status and honest limitations are tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md); implementation phases are listed in section 11.
 
 ## 1. Mission
 

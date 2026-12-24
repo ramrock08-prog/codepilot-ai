@@ -4,7 +4,6 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from codepilot_ai.api.deps import DbSession, TenantDep
 from codepilot_ai.infrastructure.models import Organization, Project
@@ -34,10 +33,9 @@ class ProjectResponse(BaseModel):
 
 @router.get("/me", response_model=OrganizationResponse)
 async def get_my_org(tenant: TenantDep, session: DbSession) -> OrganizationResponse:
-    result = await session.execute(select(Organization).where(Organization.id == tenant.tenant_id))
-    org = result.scalar_one_or_none()
-    if org is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="organisation not found")
+    from codepilot_ai.application.tenancy import ensure_org
+
+    org = await ensure_org(session, tenant)
     return OrganizationResponse(id=org.id, name=org.name, slug=org.slug)
 
 

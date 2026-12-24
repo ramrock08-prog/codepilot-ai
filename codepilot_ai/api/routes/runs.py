@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
 from codepilot_ai.api.deps import DbSession, TenantDep
+from codepilot_ai.application.ai_workflows import get_latest_artifact, unified_diff
 from codepilot_ai.application.idempotency import (
     IdempotencyKeyConflictError,
     InvalidIdempotencyKeyError,
@@ -20,14 +21,13 @@ from codepilot_ai.application.runs import (
     RunNotFoundError,
     VersionConflictError,
     create_run,
+    execute_sandbox,
     get_run,
     transition_run,
-    execute_sandbox,
 )
-from codepilot_ai.sandbox_runner.execution import ExecutionResult
+from codepilot_ai.domain.patch_execution import apply_patch
 from codepilot_ai.domain.state_machine import InvalidTransitionError, RunStatus
-from codepilot_ai.domain.verdicts import VerificationVerdict, determine_verdict, Verdict
-from codepilot_ai.domain.patch_execution import apply_patch, PatchResult, PatchApplication
+from codepilot_ai.domain.verdicts import determine_verdict
 from codepilot_ai.infrastructure.models import Run
 
 router = APIRouter(prefix="/runs", tags=["runs"])
@@ -37,6 +37,8 @@ org_runs_router = APIRouter(prefix="/orgs/{org_id}/runs", tags=["runs"])
 class RunCreateRequest(BaseModel):
     project_id: uuid.UUID
     goal: str = Field(min_length=1, max_length=2000)
+    source_code: str | None = Field(default=None, max_length=100000)
+    test_code: str | None = Field(default=None, max_length=100000)
 
 
 class RunResponse(BaseModel):
@@ -44,6 +46,8 @@ class RunResponse(BaseModel):
     tenant_id: uuid.UUID
     project_id: uuid.UUID
     goal: str
+    source_code: str | None = None
+    test_code: str | None = None
     status: RunStatus
     version: int
     current_stage: str | None
@@ -57,12 +61,27 @@ class RunTransitionRequest(BaseModel):
     expected_version: int | None = Field(default=None, ge=1)
 
 
+class SandboxExecuteRequest(BaseModel):
+    code: str | None = Field(default=None, max_length=100000)
+    test_code: str | None = Field(default=None, max_length=100000)
+    timeout: int = Field(default=20, ge=1, le=60)
+
+
+class PatchExecuteRequest(BaseModel):
+    patch: str | None = Field(default=None, max_length=100000)
+    patched_code: str | None = Field(default=None, max_length=100000)
+    test_code: str | None = Field(default=None, max_length=100000)
+    timeout: int = Field(default=20, ge=1, le=60)
+
+
 def _to_response(run: Run) -> RunResponse:
     return RunResponse(
         id=run.id,
         tenant_id=run.org_id,
         project_id=run.project_id,
         goal=run.goal,
+        source_code=run.source_code,
+        test_code=run.test_code,
         status=RunStatus(run.status),
         version=run.version,
         current_stage=run.current_stage,
@@ -112,6 +131,8 @@ async def _create_run(
             org_id=target_org,
             project_id=body.project_id,
             goal=body.goal,
+            source_code=body.source_code,
+            test_code=body.test_code,
         )
     except IntegrityError as exc:
         raise HTTPException(
@@ -191,114 +212,86 @@ async def transition_run_endpoint(
     return _to_response(run)
 
 
-@router.post("/{run_id}/sandbox-execute", response_model=ExecutionResult)
+@router.post("/{run_id}/sandbox-execute")
 async def sandbox_execute_endpoint(
     run_id: uuid.UUID,
-    body: dict[str, str],
+    body: SandboxExecuteRequest,
     tenant: TenantDep,
     session: DbSession,
-) -> ExecutionResult:
-    """Execute code in a sandbox and update run status.
-
-    Expected body: {"code": "python code here"}
-    """
-    code: str = body.get("code", "")
-    if not code:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="code field is required",
-        )
-
+) -> dict[str, object]:
+    run = await get_run(session, org_id=tenant.tenant_id, run_id=run_id)
+    if run is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="run not found")
+    code = body.code if body.code is not None else (run.source_code or run.goal)
+    if not code.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="code field is required")
+    test_code = body.test_code if body.test_code is not None else run.test_code
     result = await execute_sandbox(
         session,
         org_id=tenant.tenant_id,
         run_id=run_id,
         code=code,
+        test_code=test_code,
+        timeout=body.timeout,
     )
-
-    # Attach diagnosis information to the result for the API response
-    if hasattr(result, "_diagnosis") and result._diagnosis:
-        result.diagnosis = {
-            "category": result._diagnosis["category"],
-            "message": result._diagnosis["message"],
-            "symptoms": result._diagnosis["symptoms"],
-            "recommended_action": result._diagnosis["recommended_action"],
-            "overall_status": result._diagnosis["overall_status"],
-        }
-    else:
-        result.diagnosis = {
-            "category": "success",
-            "message": "No symptoms detected",
-            "symptoms": [],
-            "recommended_action": "Code executed successfully",
-            "overall_status": "succeeded",
-        }
-
-    return result
+    payload = result.to_dict()
+    verdict = determine_verdict(result, extract_symptom_flag=True)
+    payload["verdict"] = verdict.verdict.value
+    payload["verdict_reason"] = verdict.reason
+    payload["severity"] = verdict.severity
+    return payload
 
 
-@router.post("/{run_id}/patch-execute", response_model=PatchResult)
+@router.post("/{run_id}/patch-execute")
 async def patch_execute_endpoint(
     run_id: uuid.UUID,
-    body: dict[str, str],
+    body: PatchExecuteRequest,
     tenant: TenantDep,
     session: DbSession,
-) -> PatchResult:
-    """Apply a patch to the run's code and re-execute.
-
-    Expected body: {"patch": "unified diff patch text"}
-    The patch is applied to the code executed in the sandbox,
-    and the code is re-executed to verify the fix.
-    """
-    from codepilot_ai.application.runs import execute_sandbox
-
+) -> dict[str, object]:
     run = await get_run(session, org_id=tenant.tenant_id, run_id=run_id)
     if run is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="run not found"
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="run not found")
+    original = run.source_code or run.goal
+    patched_code = body.patched_code
+    if not patched_code and body.patch:
+        patch_result = apply_patch(original, body.patch, method="unified")
+        if not patch_result.success:
+            return {
+                "success": False,
+                "errors": patch_result.errors,
+                "unchanged": patch_result.unchanged,
+            }
+        patched_code = patch_result.patched_code
+    if not patched_code:
+        artifact = await get_latest_artifact(
+            session, org_id=tenant.tenant_id, run_id=run_id, kind="patch"
         )
+        if artifact is not None:
+            import json
 
-    patch_text: str = body.get("patch", "")
-    if not patch_text:
+            patched_code = str(json.loads(artifact.content).get("patched_code") or "")
+    if not patched_code:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="patch field is required",
+            detail="provide patched_code, patch, or generate a patch proposal first",
         )
-
-    # Read the original code from the run's goal
-    original_code = run.goal
-
-    # Apply the patch
-    patch_result = apply_patch(original_code, patch_text, method="unified")
-
-    if not patch_result.success:
-        return PatchResult(
-            success=False,
-            patched_code=original_code,
-            errors=patch_result.errors,
-            unchanged=patch_result.unchanged,
-        )
-
-    # Re-execute the patched code in sandbox
     try:
-        re_execution = await execute_sandbox(
+        result = await execute_sandbox(
             session,
             org_id=tenant.tenant_id,
             run_id=run_id,
-            code=patch_result.patched_code,
+            code=patched_code,
+            test_code=body.test_code or run.test_code,
+            timeout=body.timeout,
         )
-        # Attach re-execution results to patch result
-        patch_result._re_execution_exit_code = re_execution.exit_code
-        patch_result._re_execution_stderr = re_execution.stderr
-        patch_result._re_execution_stdout = re_execution.stdout
-        # Also determine verdict from re-execution
-        from codepilot_ai.domain.verdicts import determine_verdict, Verdict
-
-        verdict = determine_verdict(re_execution, extract_symptom_flag=True)
-        patch_result._verdict = verdict.verdict.value
-        patch_result._verdict_reason = verdict.reason
-    except Exception as e:
-        logger.error("patch_re_execution_failed", error=str(e))
-        patch_result.errors.append(f"Re-execution failed: {str(e)}")
-
-    return patch_result
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
+        ) from exc
+    return {
+        "success": True,
+        "patched_code": patched_code,
+        "diff": unified_diff(original, patched_code),
+        "execution": result.to_dict(),
+    }

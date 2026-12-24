@@ -1,6 +1,6 @@
 # CodePilot AI API Documentation
 
-- **Status:** Draft v1 contract (Phase 1) - not implemented yet
+- **Status:** Core contract implemented through Phase 14 (dev bearer auth); AI/verification endpoints added in v0.2.0 (see section 12 added below and `README.md`)
 - **Base path:** `/api/v1`
 - **Related:** [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md), [ADR-005](adr/0005-evidence-and-verification-model.md), [Database Design](DATABASE_DESIGN.md)
 
@@ -347,3 +347,33 @@ Planned for later phases, not part of the first vertical slice:
 - Whether to expose a search endpoint backed by PostgreSQL full-text search.
 - Rate-limit values and quota tiers after load testing (the limits in section 5 are configurable defaults).
 - Exact upload flow for repository archives and artifact size limits (later phase).
+---
+
+## 12. Implemented v0.2.0 AI, verification and workspace endpoints
+
+All endpoints below live under `/api/v1` and require the dev bearer token
+(`Authorization: Bearer <CODEPILOT_API_KEY>`).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/projects` | List projects (auto-provisions the tenant's default project) |
+| POST | `/projects` | Create a project |
+| GET | `/runs` | List runs for the tenant |
+| GET | `/runs/{run_id}/events` | Ordered run events |
+| GET | `/runs/{run_id}/artifacts` | Append-only artifacts (execution, rca, patch, tests, review, verification, security) |
+| POST | `/runs/{run_id}/sandbox-execute` | Execute code/tests in the sandbox and persist evidence |
+| POST | `/runs/{run_id}/patch-execute` | Apply a patch or patched code and re-execute |
+| POST | `/runs/{run_id}/analyze` | Structured, evidence-checked root-cause analysis |
+| POST | `/runs/{run_id}/propose-patch` | Structured patch proposal with unified diff |
+| POST | `/runs/{run_id}/generate-tests` | Structured regression tests |
+| POST | `/runs/{run_id}/review` | Structured patch review |
+| POST | `/runs/{run_id}/verify` | L0-L4 verification report and verdict |
+| POST | `/runs/{run_id}/solve` | Bounded propose -> verify -> feedback repair loop |
+| POST | `/runs/{run_id}/security-scan` | Ruff + Bandit findings (SARIF-normalised internally) |
+| GET | `/models/status` | Provider reachability, profile models, tenant policy and sandbox tier |
+| GET/PATCH | `/orgs/me/ai-policy` | Tenant AI policy and external provider allowlist |
+| GET | `/models/calls` | Recent model call telemetry (tokens, latency, cost estimate, outcome) |
+
+Errors continue to use FastAPI's `{"detail": ...}` JSON shape. External provider
+calls are blocked with `403` when tenant policy is `local_only`; exhausted budgets
+return `429`; provider failures return `503`.

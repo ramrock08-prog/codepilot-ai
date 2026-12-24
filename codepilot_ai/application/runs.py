@@ -6,12 +6,12 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from codepilot_ai.domain.verdicts import VerificationVerdict, determine_verdict, Verdict
-from codepilot_ai.domain.symptom_extraction import Symptom, extract_symptom
-from codepilot_ai.domain.patch_execution import apply_patch, PatchResult
-from codepilot_ai.domain.state_machine import RunStatus, assert_transition
-from codepilot_ai.infrastructure.models import OutboxMessage, Run
-from codepilot_ai.sandbox_runner.execution import execute_code, ExecutionResult
+from codepilot_ai.domain.state_machine import RunStatus, assert_transition, can_transition
+from codepilot_ai.domain.symptom_extraction import extract_symptom
+from codepilot_ai.domain.verdicts import Verdict, VerificationVerdict, determine_verdict
+from codepilot_ai.infrastructure.models import OutboxMessage, Run, RunArtifact, RunEvent
+from codepilot_ai.observability import metrics
+from codepilot_ai.sandbox_runner.execution import ExecutionResult, execute_code, execute_with_tests
 
 
 async def create_run(
@@ -20,8 +20,17 @@ async def create_run(
     org_id: uuid.UUID,
     project_id: uuid.UUID,
     goal: str,
+    source_code: str | None = None,
+    test_code: str | None = None,
 ) -> Run:
-    run = Run(org_id=org_id, project_id=project_id, goal=goal, status=RunStatus.QUEUED.value)
+    run = Run(
+        org_id=org_id,
+        project_id=project_id,
+        goal=goal,
+        source_code=source_code,
+        test_code=test_code,
+        status=RunStatus.QUEUED.value,
+    )
     session.add(run)
     await session.flush()
     await _append_event(session, run, "run.queued", {"goal": goal})
@@ -34,6 +43,13 @@ async def create_run(
 async def get_run(session: AsyncSession, *, org_id: uuid.UUID, run_id: uuid.UUID) -> Run | None:
     result = await session.execute(select(Run).where(Run.id == run_id, Run.org_id == org_id))
     return result.scalar_one_or_none()
+
+
+async def list_runs(session: AsyncSession, *, org_id: uuid.UUID, limit: int = 50) -> list[Run]:
+    result = await session.execute(
+        select(Run).where(Run.org_id == org_id).order_by(Run.created_at.desc()).limit(limit)
+    )
+    return list(result.scalars().all())
 
 
 async def transition_run(
@@ -72,36 +88,22 @@ async def transition_run(
 
 
 async def execute_sandbox(
-    session: Any,
+    session: AsyncSession,
     *,
     org_id: uuid.UUID,
     run_id: uuid.UUID,
     code: str,
-    timeout: int = 30,
+    test_code: str | None = None,
+    timeout: int = 20,
     network_isolated: bool = True,
 ) -> ExecutionResult:
-    """Execute code in a sandbox and update run status.
-
-    Args:
-        session: DB session
-        org_id: Organisation ID
-        run_id: Run ID
-        code: Python code to execute
-        timeout: Seconds before timeout
-        network_isolated: Whether to isolate network access
-
-    Returns:
-        ExecutionResult with results
-    """
-    from codepilot_ai.infrastructure.models import Run
-
+    """Execute code (optionally with tests) in the sandbox and record evidence."""
     run = await get_run(session, org_id=org_id, run_id=run_id)
     if run is None:
         raise RunNotFoundError(run_id)
 
-    # Transition to running if not already
-    if run.status != RunStatus.RUNNING.value:
-        await transition_run(
+    if can_transition(run.status, RunStatus.RUNNING):
+        run = await transition_run(
             session,
             org_id=org_id,
             run_id=run_id,
@@ -109,20 +111,33 @@ async def execute_sandbox(
             reason="sandbox_execution_started",
         )
 
-    # Execute code in sandbox
-    result = execute_code(
-        code=code,
-        timeout=timeout,
-        network_isolated=network_isolated,
-    )
+    if test_code and test_code.strip():
+        result = execute_with_tests(code=code, test_code=test_code, timeout=timeout, network_isolated=network_isolated)
+    else:
+        result = execute_code(code=code, timeout=timeout, network_isolated=network_isolated)
+    metrics.inc("sandbox_executions_total", backend=result.backend, outcome="ok" if result.exit_code == 0 else "failed")
 
-    # Extract structured symptom using new domain module
     symptom = extract_symptom(result)
-
-    # Determine verification verdict using new verdict module
     verdict: VerificationVerdict = determine_verdict(result, extract_symptom_flag=True)
 
-    # Record verdict as run event
+    # Persist the execution evidence as an append-only artifact.
+    execution_content = {
+        "code": code,
+        "test_code": test_code or "",
+        **result.to_dict(),
+        "verdict": verdict.verdict.value,
+        "verdict_reason": verdict.reason,
+        "severity": verdict.severity,
+        "symptom_category": symptom.error_type if symptom else None,
+    }
+    session.add(
+        RunArtifact(
+            org_id=org_id,
+            run_id=run_id,
+            kind="execution",
+            content=json.dumps(execution_content, sort_keys=True, default=str),
+        )
+    )
     await _append_event(
         session,
         run,
@@ -132,47 +147,35 @@ async def execute_sandbox(
             "reason": verdict.reason,
             "severity": verdict.severity,
             "symptom_category": symptom.error_type if symptom else None,
+            "exit_code": result.exit_code,
+            "tests_run": result.tests_run,
+            "tests_passed": result.tests_passed,
+            "tests_failed": result.tests_failed,
+            "backend": result.backend,
             "auto_transition": verdict.auto_transition,
         },
     )
+    await session.flush()
 
-    # Determine final status based on verdict
+    target: RunStatus | None = None
     if verdict.verdict == Verdict.TIMEOUT:
-        await transition_run(
-            session,
-            org_id=org_id,
-            run_id=run_id,
-            target=RunStatus.FAILED,
-            reason="sandbox_timed_out",
-        )
-    elif verdict.verdict == Verdict.FAILED:
-        await transition_run(
-            session,
-            org_id=org_id,
-            run_id=run_id,
-            target=RunStatus.FAILED,
-            reason=f"verdict_{verdict.verdict.value}",
-        )
+        target = RunStatus.FAILED
     elif verdict.verdict == Verdict.PASSED:
-        await transition_run(
+        target = RunStatus.SUCCEEDED
+    elif verdict.verdict in (Verdict.FAILED, Verdict.ERROR, Verdict.AMBIGUOUS):
+        target = RunStatus.FAILED
+
+    if target is not None and can_transition(run.status, target):
+        run = await transition_run(
             session,
             org_id=org_id,
             run_id=run_id,
-            target=RunStatus.SUCCEEDED,
-            reason="sandbox_execution_success",
+            target=target,
+            reason=f"verdict_{verdict.verdict.value}",
         )
     else:
-        # AMBIGUOUS or ERROR - transition to failed
-        await transition_run(
-            session,
-            org_id=org_id,
-            run_id=run_id,
-            target=RunStatus.FAILED,
-            reason=f"verdict_{verdict.verdict.value}",
-        )
-
-    # Attach verdict to result for API response
-    result._verdict = verdict
+        run.current_stage = f"executed:{verdict.verdict.value}"
+        await session.commit()
 
     return result
 
@@ -202,7 +205,7 @@ async def _append_event(
             org_id=run.org_id,
             run_id=run.id,
             event_type=event_type,
-            payload=json.dumps(payload, sort_keys=True),
+            payload=json.dumps(payload, sort_keys=True, default=str),
         )
     )
 

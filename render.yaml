@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: codepilot-ai
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: codepilot-db
+          property: connectionString
+      # Demo API key; rotate this before sharing the deployment publicly.
+      - key: CODEPILOT_API_KEY
+        value: dev-api-key
+      # Public demo: Render containers have no Docker daemon, so use the remote
+      # Wandbox runner (labelled backend="wandbox" in every result).
+      - key: CODEPILOT_SANDBOX_BACKEND
+        value: wandbox
+      # External AI provider for the public demo (Ollama is local-only).
+      - key: CODEPILOT_AI_PROVIDER
+        value: gemini
+      - key: CODEPILOT_AI_FALLBACK_PROVIDER
+        value: ""
+      - key: CODEPILOT_GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CODEPILOT_GEMINI_API_KEY
+        sync: false
+      - key: CODEPILOT_DEFAULT_AI_POLICY
+        value: external_allowed
+      - key: CODEPILOT_DEFAULT_ALLOWED_PROVIDERS
+        value: gemini
+      - key: CODEPILOT_LOG_LEVEL
+        value: INFO
+
+databases:
+  - name: codepilot-db
+    plan: free
+    databaseName: codepilot
+    user: codepilot

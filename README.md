@@ -1,101 +1,201 @@
 # CodePilot AI
 
-**Verification-first AI debugging, repair and optimisation for real repositories.**
+**Verification-first AI debugging, repair and optimisation for Python code.**
 
-> **Status: Phase 1 complete - architecture, design and validation spikes.** No product code yet. This repository currently contains documentation only. Phase 2 (development environment) is next.
+CodePilot AI investigates a Python defect, explains the root cause with
+evidence, proposes a minimal patch, generates regression tests, and proves the
+fix by executing code in an isolated sandbox. A patch is only labelled
+**Verified** when executed checks say so — never because a model is confident.
 
-## What CodePilot AI will do
+- **Status:** v0.2.0 — Phases 0–14 implemented at MVP / demo level, with
+  limitations stated openly in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+- **Frontend:** React 19 + Vite dashboard (`frontend/`), served by FastAPI.
+- **Backend:** FastAPI + SQLAlchemy (async) + PostgreSQL/SQLite.
+- **AI:** Model Gateway with local Ollama (default) and policy-gated external
+  providers (Gemini / Groq).
+- **Sandbox:** hardened Docker (Tier 0) locally; remote Wandbox for public demo
+  deployments without a Docker daemon; gVisor Tier 1 configuration supported.
 
-CodePilot AI investigates defects in a software repository, explains root causes with evidence, proposes minimal patches, and proves correctness through isolated builds, tests, security scans and benchmarks. A fix is never labelled "verified" because a model said so; it is verified because the evidence says so.
+## What it does
 
-Planned v1 scope:
+| Step | What happens | Where |
+| --- | --- | --- |
+| Run code | Executes Python + stdlib tests in an isolated sandbox and stores stdout/stderr, test counts and a verdict | `POST /api/v1/runs/{id}/sandbox-execute` |
+| Root-cause analysis | Structured RCA with evidence IDs validated against real source/error context | `POST /api/v1/runs/{id}/analyze` |
+| Patch proposal | Minimal unified diff, syntax-validated before it is stored | `POST /api/v1/runs/{id}/propose-patch` |
+| Test generation | Regression tests validated for syntax and `test_*` functions | `POST /api/v1/runs/{id}/generate-tests` |
+| Review | Risk rating, concerns and summary for a proposed patch | `POST /api/v1/runs/{id}/review` |
+| Verification | Evidence-based verdict (`verified` / `partial` / `unverified` / `failed`) across L0–L4 checks | `POST /api/v1/runs/{id}/verify` |
+| Bounded auto-repair | Propose → verify → feed failures back → retry (max 3 attempts) | `POST /api/v1/runs/{id}/solve` |
+| Security scan | Normalised Ruff + Bandit findings and high-severity count | `POST /api/v1/runs/{id}/security-scan` |
+| Audit trail | Append-only artifacts, run events, model-call telemetry | `GET /runs/{id}/artifacts`, `/events`, `/models/calls` |
 
-- Python repositories (pytest, pip/uv/pyproject)
-- Repository-wide indexing and context retrieval
-- Deterministic analysis (Ruff, Pyright/mypy, Bandit, Semgrep, pip-audit)
-- Evidence-backed root-cause analysis
-- Minimal patch proposals with human approval
-- Sandboxed verification and regression checks
-- Measured optimisation and security remediation
+### Verification levels (ADR-005)
 
-## Architecture at a glance
+| Level | Check | Rule |
+| --- | --- | --- |
+| L0 | Syntax / compile | Patched code must parse as valid Python |
+| L1 | Provided tests on patched code | All provided tests must pass |
+| L2 | Regression vs original | Failures must not increase compared with the baseline run |
+| L3 | Generated edge-case tests | Generated tests must pass when supplied |
+| L4 | Security re-scan | No new high-severity Ruff/Bandit findings vs original |
+
+`verified` requires L0 + L1 + L2 passing and L3/L4 not failing. If tests fail it
+is `failed`; if only some executed checks pass it is `partial`; with no executed
+test evidence or an unavailable sandbox it is `unverified`.
+
+### Model Gateway (ADR-004)
+
+- Single `ModelGateway` port: task profiles (`rca`, `repair`, `test_gen`,
+  `review`), Pydantic structured outputs, bounded validation-repair retries,
+  provider fallback, per-provider circuit breaker, token/call/wall-time budgets,
+  tenant-scoped response cache, secret redaction, and `model_calls` telemetry.
+- **Tenant AI policy:** `local_only` (default) blocks external providers;
+  `external_allowed` requires an explicit provider allowlist.
+- **Default provider:** Ollama `llama3.2:latest` (local, free). Optional:
+  Gemini (`gemini-3.5-flash-lite`, OpenAI-compatible endpoint) and Groq
+  (`llama-3.3-70b-versatile`).
+- Secrets and credentials are redacted from prompts before providers see them.
+
+See [docs/BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md) for measured
+QuixBugs repair results (schema validity, task success, latency).
+
+## Architecture
 
 ```text
-React dashboard
-      |
-      v
-FastAPI control plane  --->  PostgreSQL (source of truth)
-      |                      Valkey (queue/cache)
-      |                      Object storage (artifacts)
-      v
-Analysis workers  --->  Model Gateway (Ollama / optional APIs)
-      |
-      v
-Sandbox runner (ephemeral, no network, no secrets)
+React dashboard (frontend/)
+        |  REST /api/v1 (Bearer dev key)
+        v
+FastAPI control plane (codepilot_ai/api)
+        |
+        +--> PostgreSQL / SQLite (source of truth, artifacts, events, telemetry)
+        +--> Model Gateway --> Ollama (local) | Gemini / Groq (policy-gated)
+        +--> Sandbox runner --> hardened Docker container (Tier 0) or Wandbox (public demo)
+        +--> Static analysis --> Ruff + Bandit (SARIF 2.1.0 normalisation)
 ```
 
-The control plane and workers are one codebase running as separate processes. The sandbox runner is a separate security boundary and never receives database credentials or model API keys.
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [ADR-001](docs/adr/0001-modular-monolith-with-isolated-execution.md).
-
-## Repository layout
+Key modules:
 
 ```text
-codepilot-ai/
-  docs/                 Architecture, ADRs, design notes
-  docs/adr/             Architecture Decision Records
-  README.md             This file
-  .gitignore            Ignored build, cache and secret files
-  .editorconfig         Consistent editor settings
-  .gitattributes        Line-ending policy
+codepilot_ai/
+  api/                 FastAPI routes (runs, workspace, ai, admin, health)
+  application/         model_gateway, ai_workflows, verification, runs, static_analysis, ingest...
+  domain/              state machine, symptom extraction, verdicts, patch execution, symbols, repo map
+  infrastructure/      ORM models, database, queue, provider adapters
+  integrations/        Ruff and Bandit adapters -> SARIF
+  sandbox_runner/      hardened Docker runner, test harness script, Wandbox client
+  evaluation/          QuixBugs benchmark harness
+frontend/              React 19 + Vite dashboard
+benchmark/v0/quixbugs/ QuixBugs benchmark data (Python)
+results/               Saved benchmark JSON runs
+scripts/               run_benchmark.py, load_test.py
 ```
 
-Application code will be added in later phases. Planned layout (not yet created):
+## Quick start (local, Windows + WSL2 Docker)
 
-```text
-apps/                   API and web frontend
-services/               Worker and sandbox runner entry points
-packages/               Shared domain, application and infrastructure modules
-evals/                  Benchmark tasks and evaluation harness
-deploy/                 Docker Compose and deployment assets
-```
-
-## Local prerequisites
-
-- Windows with WSL2 (Ubuntu 24.04)
-- Docker Engine inside WSL2 (Docker Desktop is not required)
-- Python 3.12 via `uv` (from Phase 2)
-- Node.js 24+ (from Phase 11)
-
-Docker commands can be run from PowerShell:
+Prerequisites: Python 3.12 (`uv`), Node 22, Ollama with `llama3.2:latest`,
+Docker Engine inside WSL2 Ubuntu.
 
 ```powershell
-wsl -d Ubuntu -- docker --version
-wsl -d Ubuntu -- docker compose version
+cd F:\codepilot-ai
+# 1. Backend deps (the existing .venv is uv-managed; recreate if needed)
+#    uv venv .venv; uv pip install -e ".[dev]"
+
+# 2. Infrastructure
+wsl -d Ubuntu -- docker compose -f /mnt/f/codepilot-ai/docker-compose.yml up -d postgres valkey
+
+# 3. Build dashboard (optional for dev; FastAPI serves frontend/dist when present)
+cd frontend; & F:\Tools\nodejs\npm.cmd install; & F:\Tools\nodejs\npm.cmd run build; cd ..
+
+# 4. Run API (serves http://127.0.0.1:8000 and the dashboard)
+.\.venv\Scripts\python.exe -m uvicorn codepilot_ai.api.main:app --port 8000
 ```
+
+Default dev API key: `dev-api-key`. Interactive API docs: <http://127.0.0.1:8000/docs>.
+The dashboard has a settings drawer for API key and tenant AI policy.
+
+### Running without PostgreSQL
+
+The test suite and a quick local demo can run on SQLite:
+
+```powershell
+$env:CODEPILOT_DATABASE_URL = "sqlite+aiosqlite:///F:/codepilot-ai/tmp/dev.db"
+$env:CODEPILOT_DATABASE_URL_SYNC = "sqlite:///F:/codepilot-ai/tmp/dev.db"
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m uvicorn codepilot_ai.api.main:app --port 8000
+```
+
+## Tests and quality gates
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\ruff.exe check codepilot_ai alembic scripts --select=E,F,I --ignore=E501
+$env:CODEPILOT_RUN_SANDBOX_TESTS = "1"
+.\.venv\Scripts\python.exe -m pytest codepilot_ai/tests/test_sandbox.py -q   # real Docker sandbox tests
+cd frontend; & F:\Tools\nodejs\npm.cmd run lint; & F:\Tools\nodejs\npm.cmd run build
+```
+
+- Backend: **62 tests pass**, 2 skipped by default (PostgreSQL integration when
+  `CODEPILOT_RUN_DB_TESTS!=1`, Docker sandbox integration when
+  `CODEPILOT_RUN_SANDBOX_TESTS!=1`).
+- CI (`.github/workflows/ci.yml`) runs backend migrations + Ruff + pytest with
+  PostgreSQL/Valkey services, plus frontend lint and build.
+
+## Configuration
+
+All backend settings use the `CODEPILOT_` prefix; see [.env.example](.env.example)
+for the full list. Important ones:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` or `CODEPILOT_DATABASE_URL` / `..._SYNC` | local Postgres | Standard `postgres://` URLs are converted automatically |
+| `CODEPILOT_API_KEY` | `dev-api-key` | Dev bearer token |
+| `CODEPILOT_AI_PROVIDER` | `ollama` | `ollama` \| `groq` \| `gemini` |
+| `CODEPILOT_AI_FALLBACK_PROVIDER` | *(empty)* | Optional fallback provider |
+| `CODEPILOT_OLLAMA_MODEL` | `llama3.2:latest` | Local model |
+| `CODEPILOT_GEMINI_API_KEY` / `_MODEL` | *(empty)* / `gemini-3.5-flash-lite` | Optional external provider |
+| `CODEPILOT_GROQ_API_KEY` / `_MODEL` | *(empty)* / `llama-3.3-70b-versatile` | Optional external provider |
+| `CODEPILOT_SANDBOX_BACKEND` | `docker` | `docker` \| `wandbox` |
+| `CODEPILOT_SANDBOX_RUNTIME` | *(empty)* | `runsc` enables Tier 1 gVisor request (fails closed if missing) |
+| `CODEPILOT_DEFAULT_AI_POLICY` | `local_only` | Initial policy for new tenants |
+| `CODEPILOT_DEFAULT_ALLOWED_PROVIDERS` | *(empty)* | Initial allowlist (comma separated) |
+
+## Deployment
+
+- **Local all-in-one container:** `docker compose up --build` (adds the `app`
+  service, uses the Wandbox runner because the container has no Docker daemon).
+- **Public demo:** [render.yaml](render.yaml) + [Dockerfile](Dockerfile) deploy
+  the app and a PostgreSQL database on Render; set `CODEPILOT_GEMINI_API_KEY`
+  in the dashboard. Full instructions and tradeoffs: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- Observability: JSON request logs with `X-Request-Id`, Prometheus text metrics
+  at `/metrics`, `/healthz` and `/readyz`.
+
+## Known limitations (honest)
+
+- Tier 1 gVisor is configuration-only; not validated on this WSL2 machine. Tier 2
+  (Firecracker) is not implemented.
+- Public Render deployment uses the remote Wandbox sandbox and an external model
+  provider; do not run private code there.
+- Local `llama3.2` repair quality is modest (see benchmark results); `qwen2.5-coder:3b`
+  was not promoted after smoke testing showed schema-formatting failures and higher
+  latency on this GPU.
+- The Groq key available during implementation was expired, so only its adapter
+  and policy gate are tested, not live quality.
+- Full user/session auth, RBAC, Git PR export and approval workflow from the full
+  API contract are not implemented yet; the API uses a static dev bearer key.
+- Generated tests are stdlib `test_*` functions; pytest fixtures/classes are not
+  supported by the sandbox test runner.
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Threat Model](docs/THREAT_MODEL.md)
-- [Database Design](docs/DATABASE_DESIGN.md)
-- [API Documentation](docs/API_DOCUMENTATION.md)
-- [Phase 1 Validation Spikes](docs/SPIKES.md)
-- [Architecture Decision Records](docs/adr/README.md)
-- [Development log](docs/DEVELOPMENT_LOG.md)
-- [Documentation index](docs/README.md)
-
-> On Windows PowerShell 5.1, use `Get-Content -Encoding UTF8 <file>` when reading docs. All files are UTF-8 with LF line endings.
-
-## Status and honesty
-
-- No benchmark results yet.
-- No correctness or performance claims will be published without measured evidence.
-- ADR-001 to ADR-005 are accepted.
-- The threat model, database design and API contract are **drafts** that will evolve with implementation.
-- Phase 1 validation spikes are complete; results and limitations are in [docs/SPIKES.md](docs/SPIKES.md). Spike code was throwaway and is not committed.
-- Nothing in this repository is production-ready.
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- [Benchmark results](docs/BENCHMARK_RESULTS.md)
+- [Deployment guide](docs/DEPLOYMENT.md)
+- [Architecture](docs/ARCHITECTURE.md) · [ADRs](docs/adr/README.md) · [Threat model](docs/THREAT_MODEL.md)
+- [API documentation](docs/API_DOCUMENTATION.md) · [Database design](docs/DATABASE_DESIGN.md)
+- [Development log](docs/DEVELOPMENT_LOG.md) · [Validation spikes](docs/SPIKES.md)
+- [Load test results](docs/LOAD_TEST_RESULTS.md)
 
 ## License
 
-TBD. The open-source/commercial split will be decided before any public release.
+TBD (unchanged from earlier plan: open-source/commercial split to be decided).

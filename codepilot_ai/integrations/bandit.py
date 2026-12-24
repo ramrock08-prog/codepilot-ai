@@ -3,22 +3,41 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 SARIF_VERSION = "2.1.0"
 
+_LEVEL_TO_SEVERITY = {
+    "ERROR": "HIGH",
+    "HIGH": "HIGH",
+    "WARNING": "MEDIUM",
+    "MEDIUM": "MEDIUM",
+    "NOTE": "LOW",
+    "LOW": "LOW",
+}
+
 
 def _bandit_executable() -> str:
     exe = shutil.which("bandit")
     if exe is None:
+        candidate = Path(sys.executable).parent / ("bandit.exe" if sys.platform == "win32" else "bandit")
+        if candidate.exists():
+            return str(candidate)
         raise RuntimeError("bandit executable not found on PATH")
     return exe
 
 
 def _relative_path(filename: str, root: str) -> Optional[str]:
     """Return the path relative to root, or None if outside root."""
+    if not filename:
+        return None
+    if filename.startswith("file://"):
+        filename = filename[len("file://") :]
     path = Path(filename)
+    if not path.is_absolute():
+        path = Path(root) / path
     try:
         return path.resolve().relative_to(Path(root).resolve()).as_posix()
     except ValueError:
@@ -26,89 +45,117 @@ def _relative_path(filename: str, root: str) -> Optional[str]:
 
 
 def run_bandit(paths: List[str]) -> List[Dict[str, Any]]:
-    """Run Bandit in SARIF output mode and return the raw result list."""
+    """Run Bandit with JSON output and return the raw result list.
+
+    Bandit releases are not consistent about SARIF support, so we consume its
+    stable JSON report and normalise it to SARIF ourselves.
+    """
     if not paths:
         return []
     exe = _bandit_executable()
     proc = subprocess.run(
-        [exe, "--format", "sarif", "--sample", "10", *paths],
+        [exe, "-q", "-f", "json", *paths],
         capture_output=True,
         text=True,
     )
     if proc.returncode not in (0, 1):
         raise RuntimeError(f"bandit failed: {proc.stderr}")
+    text = proc.stdout.strip()
+    if not text:
+        return []
     try:
-        data = json.loads(proc.stdout)
+        data = json.loads(text)
     except json.JSONDecodeError:
         return []
-    # Bandit SARIF output structure: {"runs": [{"results": [...]}]}
+    if isinstance(data, dict) and "results" in data:
+        return data.get("results", [])
     if isinstance(data, dict) and "runs" in data and data["runs"]:
         return data["runs"][0].get("results", [])
     return []
 
 
-def _sarif_rule(bandit_test: Dict[str, Any]) -> Dict[str, Any]:
-    """Convert a Bandit test result to a SARIF rule object."""
-    test_id = bandit_test.get("test_id") or "unknown"
-    description = bandit_test.get("description") or ""
-    # Map Bandit severity to SARIF level
-    severity_map = {"LOW": "note", "MEDIUM": "warning", "HIGH": "error"}
-    level = severity_map.get(bandit_test.get("issue_severity", "").upper(), "warning")
+def _sarif_rule(diag: Dict[str, Any]) -> Dict[str, Any]:
+    rule_id = diag.get("rule_id") or "unknown"
+    description = diag.get("description") or ""
     return {
-        "id": test_id,
+        "id": rule_id,
         "shortDescription": {"text": description},
         "fullDescription": {"text": description},
         "help": {"text": description},
     }
 
 
-def normalize_bandit_diagnostics(diagnostics: List[Dict[str, Any]], root: str) -> List[Dict[str, Any]]:
-    """Deduplicate Bandit SARIF diagnostics and reject paths outside root."""
-    seen = set()
+def normalize_bandit_diagnostics(
+    diagnostics: List[Dict[str, Any]], root: str
+) -> List[Dict[str, Any]]:
+    """Normalise SARIF Bandit results, deduplicate and reject paths outside root."""
+    seen: set[tuple[Any, ...]] = set()
     normalized: List[Dict[str, Any]] = []
     for diag in diagnostics:
-        filename = diag.get("locations", [{}])[0].get("physicalLocation", {}).get("artifactLocation", "")
-        if not filename:
-            continue
-        rel = _relative_path(filename, root)
+        if "locations" in diag:
+            # SARIF result shape.
+            locations = diag.get("locations") or [{}]
+            physical = locations[0].get("physicalLocation", {}) if locations else {}
+            uri = physical.get("artifactLocation", {}).get("uri", "")
+            rel = _relative_path(str(uri), root)
+            region = physical.get("region", {})
+            rule_id = str(diag.get("ruleId") or "unknown")
+            raw_level = str(diag.get("level") or "warning").upper()
+            message = diag.get("message")
+            if isinstance(message, dict):
+                description = str(message.get("text") or "")
+            else:
+                description = str(message or "")
+            line_number = int(region.get("startLine") or 1)
+            column_number = int(region.get("startColumn") or 1)
+        else:
+            # Raw Bandit JSON report shape.
+            rel = _relative_path(str(diag.get("filename") or ""), root)
+            rule_id = str(diag.get("test_id") or "unknown")
+            raw_level = str(diag.get("issue_severity") or "warning").upper()
+            description = str(diag.get("issue_text") or diag.get("description") or "")
+            line_number = int(diag.get("line_number") or 1)
+            column_number = int(diag.get("col_offset") or 0) + 1
         if rel is None:
             continue
-        # Bandit locations have column as start_column and end_column
-        loc = bandit_test.get("locations", [{}])[0].get("physicalLocation", {}).get("region", {})
-        key = (rel, bandit_test.get("test_id"), diag.get("line_number"), loc.get("start_column", 1))
+        severity = _LEVEL_TO_SEVERITY.get(raw_level, "MEDIUM")
+        key = (rel, rule_id, line_number, column_number)
         if key in seen:
             continue
         seen.add(key)
-        item = dict(bandit_test)
-        item["relative_path"] = rel
-        normalized.append(item)
+        normalized.append(
+            {
+                "rule_id": rule_id,
+                "severity": severity,
+                "level": severity.lower(),
+                "description": description,
+                "relative_path": rel,
+                "line_number": line_number,
+                "column_number": column_number,
+            }
+        )
     return normalized
 
 
 def to_sarif_bandit(diagnostics: List[Dict[str, Any]], root: str) -> Dict[str, Any]:
-    """Convert normalized Bandit diagnostics to a SARIF 2.1.0 document."""
+    """Convert normalised Bandit diagnostics to a SARIF 2.1.0 document."""
     results = []
     rules_by_id: Dict[str, Dict[str, Any]] = {}
     for diag in diagnostics:
-        rule_id = diag.get("test_id") or "unknown"
-        rule = rules_by_id.setdefault(rule_id, _sarif_rule(diag))
-        loc = diag.get("locations", [{}])[0].get("physicalLocation", {})
-        end_loc = diag.get("locations", [{}])[0].get("physicalLocation", {}).get("region", {})
-        rel = diag.get("relative_path", "")
+        rule_id = str(diag.get("rule_id") or "unknown")
+        rules_by_id.setdefault(rule_id, _sarif_rule(diag))
         results.append(
             {
                 "ruleId": rule_id,
-                "level": diag.get("issue_severity", "medium").upper(),
+                "level": str(diag.get("level") or "warning").lower(),
                 "message": {"text": diag.get("description") or ""},
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": {"uri": rel},
+                            "artifactLocation": {"uri": diag.get("relative_path", "")},
                             "region": {
-                                "startLine": loc.get("start_line", 1),
-                                "startColumn": loc.get("start_column", 1),
-                                "endLine": end_loc.get("end_line", loc.get("start_line", 1)),
-                                "endColumn": end_loc.get("end_column", loc.get("start_column", 1)),
+                                "startLine": int(diag.get("line_number") or 1),
+                                "startColumn": int(diag.get("column_number") or 1),
                             },
                         }
                     }

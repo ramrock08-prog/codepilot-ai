@@ -1,10 +1,10 @@
 import json
 
 from codepilot_ai.application.normalisation import (
-    normalise_ruff,
-    normalise_bandit,
     finding_to_outbox,
     normalise_and_publish,
+    normalise_bandit,
+    normalise_ruff,
 )
 
 

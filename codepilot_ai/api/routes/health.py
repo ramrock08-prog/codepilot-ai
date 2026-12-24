@@ -23,13 +23,18 @@ async def readyz(session: DbSession, response: Response) -> dict[str, str]:
     except Exception:
         checks["database"] = "error"
 
-    try:
-        redis_client = await anext(get_redis())
-        await redis_client.ping()
-        checks["valkey"] = "ok"
-    except Exception:
-        checks["valkey"] = "error"
+    from codepilot_ai.config import settings
 
-    if any(value != "ok" for value in checks.values()):
+    if not settings.valkey_url:
+        checks["valkey"] = "not_configured"
+    else:
+        try:
+            redis_client = await anext(get_redis())
+            await redis_client.ping()
+            checks["valkey"] = "ok"
+        except Exception:
+            checks["valkey"] = "error"
+
+    if any(value not in ("ok", "not_configured") for value in checks.values()):
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return checks

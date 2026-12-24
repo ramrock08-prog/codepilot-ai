@@ -231,3 +231,33 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 ### Next
 
 - Phase 5: static analysis adapters and SARIF normalisation.
+
+## 2026-12-25 - Phases 7-14: AI repair, verification, benchmark, security, dashboard, deployment
+
+### What changed
+
+- **Bug fixes from Phase 6:** removed duplicate `findings` index declarations that crashed every DB test, and imported the missing `RunEvent` in `application/runs.py`. Moved a broken half-finished attempt (false "All Phases Complete" README, commented-out routers, stray demo files) to `tmp/abandoned-attempt/`.
+- **Phase 7 (AI repair + Model Gateway):** added `ModelGateway` with task profiles, Pydantic structured outputs, bounded validation repair, provider fallback, circuit breaker, token/call/time budgets, tenant-scoped cache, secret redaction and `model_calls` telemetry; Ollama and OpenAI-compatible (Groq/Gemini) adapters; `analyze`, `propose-patch`, `generate-tests`, `review`, `solve` endpoints and append-only `run_artifacts` / `run_events`. RCA evidence uses deterministic candidate IDs resolved back to real context lines.
+- **Phase 8 (verification):** rewrote the container runner to pipe scripts over stdin with hardened flags (`--read-only`, `--network none`, `--cap-drop ALL`, `no-new-privileges`, pids/memory/cpu limits, non-root), added a stdlib test runner inside the sandbox, and `application/verification.py` (L0 syntax, L1 provided tests, L2 regression, L3 generated tests, L4 Ruff/Bandit re-scan) with verdicts `verified/partial/unverified/failed`.
+- **Phase 9 (benchmark):** QuixBugs harness and CLI. Measured llama3.2:latest 3/10 solved, 90% schema valid; Gemini gemini-3.5-flash-lite 7/10 solved, 100% schema valid, ~3.4 s average. Groq key expired. See `docs/BENCHMARK_RESULTS.md`.
+- **Phase 10 (security):** fixed Bandit adapter to consume Bandit JSON and emit SARIF 2.1.0 (installed Bandit lacks SARIF output), fixed Ruff executable resolution, added `security-scan` endpoint and L4 comparison.
+- **Phase 11 (dashboard):** React 19 + Vite dashboard in `frontend/`; FastAPI serves `frontend/dist` when built.
+- **Phase 12 (sandbox):** Tier 0 hardened Docker verified locally; `codepilot_sandbox_runtime=runsc` enables Tier 1 gVisor with fail-closed behaviour (not validated on WSL2); remote Wandbox backend added for public demo hosts without Docker (labelled `backend="wandbox"`). Piston public API was evaluated and rejected (now whitelist-only, HTTP 401).
+- **Phase 13 (ops):** JSON logs + `X-Request-Id` middleware, `/metrics`, multi-stage `Dockerfile`, app service in `docker-compose.yml`, `render.yaml`, CI backend + frontend jobs, `.env.example`.
+- **Phase 14 (readiness):** `scripts/load_test.py`; clean local read smoke test 90 requests, concurrency 10, 0 errors, 56.5 req/s. Fixed Alembic `now()` defaults to `sa.func.now()` so SQLite quickstart migrations work; ensured tenancy bootstrap tolerates concurrent first requests.
+- **Providers:** Gemini `gemini-3.5-flash-lite` added as optional external provider via the same OpenAI-compatible adapter (supports `json_schema` structured outputs with strict validation). Public blueprint uses Gemini + Wandbox; local default remains Ollama `llama3.2:latest` + Docker.
+
+### Verification
+
+- `pytest -q`: 62 passed, 2 skipped (Postgres integration gated by `CODEPILOT_RUN_DB_TESTS=1`; Docker sandbox integration gated by `CODEPILOT_RUN_SANDBOX_TESTS=1`).
+- `ruff check codepilot_ai alembic scripts --select=E,F,I --ignore=E501`: clean.
+- Alembic `upgrade head` verified on fresh SQLite and on local PostgreSQL 17 in WSL Docker (revision `c7a1e9d2f4b0`).
+- Real Ollama + Docker end-to-end on the gcd sample: RCA 200 with resolved evidence in 4.8 s; patch proposal and verification executed; local 3B patch quality remains the limiting factor.
+- Wandbox backend smoke-tested for code execution and test runner parsing.
+
+### Known limitations
+
+- Tier 1 gVisor not validated here; Tier 2 microVM not implemented.
+- Full session/RBAC auth and Git PR export remain future work.
+- Local llama3.2 repair accuracy is modest; Gemini is the measured best provider but is external.
+- Groq was not benchmarked because the available key was expired.

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from enum import Enum, auto
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass
+from enum import Enum
+from typing import TYPE_CHECKING, Optional
 
-from codepilot_ai.domain.symptom_extraction import extract_symptom, Symptom
-from codepilot_ai.domain.patch_execution import PatchResult
+from codepilot_ai.domain.symptom_extraction import Symptom, extract_symptom
+
+if TYPE_CHECKING:
+    from codepilot_ai.sandbox_runner.execution import ExecutionResult
 
 
 class Verdict(Enum):
@@ -78,7 +80,6 @@ def _verdict_from_exit_code(
     result: "ExecutionResult", symptom: Optional[Symptom]
 ) -> VerificationVerdict:
     """Determine verdict based on non-zero exit code."""
-    error_type = symptom.error_type if symptom else "unknown"
     error_message = symptom.error_message if symptom else result.stderr or result.stdout or "unknown error"
 
     # Map error types to verdicts

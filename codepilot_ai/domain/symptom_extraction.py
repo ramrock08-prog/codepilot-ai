@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, List
+
+if TYPE_CHECKING:
+    from codepilot_ai.sandbox_runner.execution import ExecutionResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +114,7 @@ def _extract_error_message(text: str, error_type: str) -> str:
     lines = text.strip().split("\n")
     # Filter out empty lines and common prefixes
     meaningful_lines = [
-        l.strip() for l in lines if l.strip() and not l.strip().startswith("warning:")
+        line.strip() for line in lines if line.strip() and not line.strip().startswith("warning:")
     ]
 
     if not meaningful_lines:
