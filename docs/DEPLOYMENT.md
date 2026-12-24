@@ -27,7 +27,12 @@
 runtime) and runs it with PostgreSQL and Valkey. Because containers have no Docker
 daemon, the compose file sets `CODEPILOT_SANDBOX_BACKEND=paizaio` for the container.
 
-## Public demo on Render (Blueprint)
+## Public demo on Render
+
+**Current deployment:** <https://codepilot-ai-y0ts.onrender.com> (free Docker web service
+`srv-dcmnbr3tqb8s73adva9g`, free Postgres `codepilot-db`, region Oregon). Verified
+end-to-end on the public URL: sandbox execution via PaizaIO, Gemini RCA, `/solve`
+returned `verified` on attempt 1 and the run moved to `succeeded`.
 
 `render.yaml` defines:
 

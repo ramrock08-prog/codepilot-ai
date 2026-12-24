@@ -7,6 +7,9 @@ evidence, proposes a minimal patch, generates regression tests, and proves the
 fix by executing code in an isolated sandbox. A patch is only labelled
 **Verified** when executed checks say so — never because a model is confident.
 
+- **Live demo:** <https://codepilot-ai-y0ts.onrender.com> (demo API key `dev-api-key`;
+  free instance sleeps when idle, first load may take ~30–60 s; uses Gemini + PaizaIO
+  for the public demo, so only run demo/non-private code there).
 - **Status:** v0.2.0 — Phases 0–14 implemented at MVP / demo level, with
   limitations stated openly in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 - **Frontend:** React 19 + Vite dashboard (`frontend/`), served by FastAPI.
