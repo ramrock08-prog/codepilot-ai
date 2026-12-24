@@ -25,7 +25,7 @@
 
 `docker compose up --build` builds the multi-stage image (Node frontend + Python
 runtime) and runs it with PostgreSQL and Valkey. Because containers have no Docker
-daemon, the compose file sets `CODEPILOT_SANDBOX_BACKEND=wandbox` for the container.
+daemon, the compose file sets `CODEPILOT_SANDBOX_BACKEND=paizaio` for the container.
 
 ## Public demo on Render (Blueprint)
 
@@ -52,9 +52,9 @@ Steps:
 
 | Concern | Local default | Public Render demo |
 |---|---|---|
-| Sandbox | Hardened Docker container (`backend="docker"`, Tier 0) | Remote Wandbox (`backend="wandbox"`) because Render containers have no Docker daemon |
+| Sandbox | Hardened Docker container (`backend="docker"`, Tier 0) | Remote PaizaIO (`backend="paizaio"`) because Render containers have no Docker daemon |
 | AI provider | Ollama local (`llama3.2:latest`) | Gemini OpenAI-compatible API (external, allowlisted by default policy) |
-| Data | Stays on the machine | Code snippets and prompts are sent to Wandbox / Gemini; do not use for private repositories |
+| Data | Stays on the machine | Code snippets and prompts are sent to PaizaIO / Gemini; do not use for private repositories |
 | Valkey | Available in docker-compose | Optional; `/healthz` is used for Render health checks, `/readyz` reports `valkey: error` without it |
 
 `gVisor` (Tier 1) can be enabled on a dedicated Linux host with

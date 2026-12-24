@@ -160,8 +160,8 @@ def sandbox_info(cfg: Settings | None = None) -> dict[str, Any]:
     backend = (config.sandbox_backend or "docker").strip().lower()
     return {
         "backend": backend,
-        "tier": "tier1-gvisor" if backend == "docker" and runtime else ("tier0-docker" if backend == "docker" else "remote-wandbox"),
-        "runtime": runtime or ("runc" if backend == "docker" else "wandbox"),
+        "tier": "tier1-gvisor" if backend == "docker" and runtime else ("tier0-docker" if backend == "docker" else f"remote-{backend}"),
+        "runtime": runtime or ("runc" if backend == "docker" else backend),
         "image": config.sandbox_image if backend == "docker" else "",
         "network": "none" if backend == "docker" else "remote",
         "limits": {
@@ -404,6 +404,10 @@ def execute_code(
         from codepilot_ai.sandbox_runner.wandbox import execute_on_wandbox
 
         return execute_on_wandbox(script, timeout=limit, cfg=config, with_tests=False)
+    if backend == "paizaio":
+        from codepilot_ai.sandbox_runner.paizaio import execute_on_paiza
+
+        return execute_on_paiza(script, timeout=limit, cfg=config, with_tests=False)
     if backend != "docker":
         started = time.time()
         return _unavailable(f"unknown sandbox backend '{backend}'", started, backend)
@@ -438,6 +442,10 @@ def execute_with_tests(
         from codepilot_ai.sandbox_runner.wandbox import execute_on_wandbox
 
         return execute_on_wandbox(script, timeout=limit, cfg=config, with_tests=True)
+    if backend == "paizaio":
+        from codepilot_ai.sandbox_runner.paizaio import execute_on_paiza
+
+        return execute_on_paiza(script, timeout=limit, cfg=config, with_tests=True)
     if backend != "docker":
         started = time.time()
         return _unavailable(f"unknown sandbox backend '{backend}'", started, backend)

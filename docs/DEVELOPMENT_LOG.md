@@ -261,3 +261,9 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 - Full session/RBAC auth and Git PR export remain future work.
 - Local llama3.2 repair accuracy is modest; Gemini is the measured best provider but is external.
 - Groq was not benchmarked because the available key was expired.
+
+## 2026-12-25 - Public Render deployment
+
+- Created Render Postgres `codepilot-db` (free, Oregon, Postgres 17) and Docker web service `codepilot-ai` at https://codepilot-ai-y0ts.onrender.com from the public GitHub repo.
+- First public check showed Wandbox returning HTTP 403 from Render's network (Cloudflare block) -> execution returned `sandbox_unavailable`. Added `sandbox_runner/paizaio.py` (PaizaIO guest runner API, backend label `paizaio`) and switched the public service env to `CODEPILOT_SANDBOX_BACKEND=paizaio`; verified locally and on the public URL.
+- Public instance runs Gemini `gemini-3.5-flash-lite` (external_allowed, allowlist gemini) and demo API key `dev-api-key`; code execution and prompts go to third-party PaizaIO/Gemini for the demo.

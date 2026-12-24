@@ -46,7 +46,9 @@ class Settings(BaseSettings):
     ai_max_prompt_chars: int = 60000
 
     # Sandbox runner (Phases 6, 8, 12). Tier 0 Docker by default.
-    sandbox_backend: str = "docker"  # "docker" (local / Tier 0-1) or "wandbox" (remote demo)
+    sandbox_backend: str = "docker"  # "docker" (local / Tier 0-1) or "paizaio" (remote demo)
+    paiza_url: str = "https://api.paiza.io"
+    paiza_language: str = "python3"
     wandbox_url: str = "https://wandbox.org"
     wandbox_compiler: str = "cpython-3.12.16"
     sandbox_runtime: str = ""  # e.g. "runsc" for Tier 1 gVisor hosts

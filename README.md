@@ -13,7 +13,7 @@ fix by executing code in an isolated sandbox. A patch is only labelled
 - **Backend:** FastAPI + SQLAlchemy (async) + PostgreSQL/SQLite.
 - **AI:** Model Gateway with local Ollama (default) and policy-gated external
   providers (Gemini / Groq).
-- **Sandbox:** hardened Docker (Tier 0) locally; remote Wandbox for public demo
+- **Sandbox:** hardened Docker (Tier 0) locally; remote PaizaIO for public demo
   deployments without a Docker daemon; gVisor Tier 1 configuration supported.
 
 ## What it does
@@ -70,7 +70,7 @@ FastAPI control plane (codepilot_ai/api)
         |
         +--> PostgreSQL / SQLite (source of truth, artifacts, events, telemetry)
         +--> Model Gateway --> Ollama (local) | Gemini / Groq (policy-gated)
-        +--> Sandbox runner --> hardened Docker container (Tier 0) or Wandbox (public demo)
+        +--> Sandbox runner --> hardened Docker container (Tier 0) or PaizaIO (public demo)
         +--> Static analysis --> Ruff + Bandit (SARIF 2.1.0 normalisation)
 ```
 
@@ -83,7 +83,7 @@ codepilot_ai/
   domain/              state machine, symptom extraction, verdicts, patch execution, symbols, repo map
   infrastructure/      ORM models, database, queue, provider adapters
   integrations/        Ruff and Bandit adapters -> SARIF
-  sandbox_runner/      hardened Docker runner, test harness script, Wandbox client
+  sandbox_runner/      hardened Docker runner, test harness script, PaizaIO / Wandbox clients
   evaluation/          QuixBugs benchmark harness
 frontend/              React 19 + Vite dashboard
 benchmark/v0/quixbugs/ QuixBugs benchmark data (Python)
@@ -162,7 +162,7 @@ for the full list. Important ones:
 | `CODEPILOT_OLLAMA_MODEL` | `llama3.2:latest` | Local model |
 | `CODEPILOT_GEMINI_API_KEY` / `_MODEL` | *(empty)* / `gemini-3.5-flash-lite` | Optional external provider |
 | `CODEPILOT_GROQ_API_KEY` / `_MODEL` | *(empty)* / `llama-3.3-70b-versatile` | Optional external provider |
-| `CODEPILOT_SANDBOX_BACKEND` | `docker` | `docker` \| `wandbox` |
+| `CODEPILOT_SANDBOX_BACKEND` | `docker` | `docker` \| `paizaio` \| `wandbox` |
 | `CODEPILOT_SANDBOX_RUNTIME` | *(empty)* | `runsc` enables Tier 1 gVisor request (fails closed if missing) |
 | `CODEPILOT_DEFAULT_AI_POLICY` | `local_only` | Initial policy for new tenants |
 | `CODEPILOT_DEFAULT_ALLOWED_PROVIDERS` | *(empty)* | Initial allowlist (comma separated) |
@@ -170,7 +170,7 @@ for the full list. Important ones:
 ## Deployment
 
 - **Local all-in-one container:** `docker compose up --build` (adds the `app`
-  service, uses the Wandbox runner because the container has no Docker daemon).
+  service, uses the PaizaIO runner because the container has no Docker daemon).
 - **Public demo:** [render.yaml](render.yaml) + [Dockerfile](Dockerfile) deploy
   the app and a PostgreSQL database on Render; set `CODEPILOT_GEMINI_API_KEY`
   in the dashboard. Full instructions and tradeoffs: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -181,7 +181,7 @@ for the full list. Important ones:
 
 - Tier 1 gVisor is configuration-only; not validated on this WSL2 machine. Tier 2
   (Firecracker) is not implemented.
-- Public Render deployment uses the remote Wandbox sandbox and an external model
+- Public Render deployment uses the remote PaizaIO sandbox and an external model
   provider; do not run private code there.
 - Local `llama3.2` repair quality is modest (see benchmark results); `qwen2.5-coder:3b`
   was not promoted after smoke testing showed schema-formatting failures and higher

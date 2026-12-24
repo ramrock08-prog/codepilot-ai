@@ -40,7 +40,7 @@ services:
       CODEPILOT_OLLAMA_MODEL: llama3.2:latest
       CODEPILOT_AI_FALLBACK_PROVIDER: gemini
       CODEPILOT_GEMINI_API_KEY: ${CODEPILOT_GEMINI_API_KEY:-}
-      CODEPILOT_SANDBOX_BACKEND: wandbox
+      CODEPILOT_SANDBOX_BACKEND: paizaio
       CODEPILOT_SANDBOX_RUNTIME: ""
     extra_hosts:
       - "host.docker.internal:host-gateway"

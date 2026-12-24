@@ -15,9 +15,9 @@ services:
       - key: CODEPILOT_API_KEY
         value: dev-api-key
       # Public demo: Render containers have no Docker daemon, so use the remote
-      # Wandbox runner (labelled backend="wandbox" in every result).
+      # PaizaIO runner (labelled backend="paizaio" in every result).
       - key: CODEPILOT_SANDBOX_BACKEND
-        value: wandbox
+        value: paizaio
       # External AI provider for the public demo (Ollama is local-only).
       - key: CODEPILOT_AI_PROVIDER
         value: gemini
