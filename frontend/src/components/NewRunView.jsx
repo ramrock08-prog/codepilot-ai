@@ -174,7 +174,7 @@ export default function NewRunView({
           />
           <CodeEditor
             label="Tests"
-            hint="plain assert functions using `solution`"
+            hint="plain assert tests using solution"
             value={testCode}
             onChange={setTestCode}
             readOnly={submitting}

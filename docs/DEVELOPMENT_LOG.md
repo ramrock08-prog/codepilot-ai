@@ -249,7 +249,7 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 
 ### Verification
 
-- `pytest -q`: 66 passed, 2 skipped (Postgres integration gated by `CODEPILOT_RUN_DB_TESTS=1`; Docker sandbox integration gated by `CODEPILOT_RUN_SANDBOX_TESTS=1`).
+- `pytest -q`: 68 passed, 2 skipped (Postgres integration gated by `CODEPILOT_RUN_DB_TESTS=1`; Docker sandbox integration gated by `CODEPILOT_RUN_SANDBOX_TESTS=1`).
 - `ruff check .`: clean (project config with E/F/I/UP/B rules).
 - Alembic `upgrade head` verified on fresh SQLite and on local PostgreSQL 17 in WSL Docker (revision `c7a1e9d2f4b0`).
 - Real Ollama + Docker end-to-end on the gcd sample: RCA 200 with resolved evidence in 4.8 s; patch proposal and verification executed; local 3B patch quality remains the limiting factor.
@@ -278,3 +278,12 @@ Open items after caveat closure: retrieval-signal evaluation, Tier 1 validation 
 - RCA evidence IDs are accepted case-insensitively; generated tests reject `import pytest` so the stdlib sandbox runner never gets an unrunnable file.
 - Duplicate project slug races return 409 in both project endpoints.
 - Added regression tests (66 passed, 2 skipped; sandbox integration 5/5).
+
+## 2026-12-25 - Dashboard polish and diff/stage fixes
+
+- Unified diffs now always terminate each line with a newline, fixing "-" and "+" change lines being concatenated when source lacked a trailing newline. The dashboard also normalises old malformed diff artifacts at render time and counts +1/-1 correctly.
+- Stage is human-readable in the run header (e.g. "Patch verified"), the internal version number is removed, Run ID is shortened with the full ID on hover, and a verified stage is preserved when Analyze/Propose/Run are clicked again on a succeeded run.
+- Removed internal-style details from the UI: prompt version chip, raw event names (`run.queued`, `verdict.failed`), artifact UUIDs and internal payload keys. The activity timeline now shows human-readable step names and concise summaries (raw payload remains in the hover title).
+- Model telemetry now uses readable task/provider labels ("Root cause", "Patch repair", "Gemini"), shows "Cached" rows without zero tokens/0 ms, and lists the latest 8 calls with a count note.
+- Sidebar provider/policy label capitalised ("Gemini · External allowed"); sandbox backend shown as "PaizaIO"/"Docker"; Code-under-test helper and toolbar hint shortened; "Latest artifact..." replaced with "Latest result for each step"; backticks removed from editor hints.
+- Backend regression tests added for diff newlines and stage preservation (68 passed, 2 skipped).

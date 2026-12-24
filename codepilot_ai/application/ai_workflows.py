@@ -232,7 +232,7 @@ async def analyze_run(
             "root_cause": result.data.root_cause,
         },
     )
-    run.current_stage = "rca"
+    _advance_stage(run, "rca")
     await session.flush()
     return artifact, result
 
@@ -322,7 +322,7 @@ async def propose_patch(
             "changes": result.data.changes[:5],
         },
     )
-    run.current_stage = "patch_proposed"
+    _advance_stage(run, "patch_proposed")
     await session.flush()
     return artifact, result
 
@@ -398,7 +398,7 @@ async def generate_tests(
             "count": len(result.data.test_summary),
         },
     )
-    run.current_stage = "tests_generated"
+    _advance_stage(run, "tests_generated")
     await session.flush()
     return artifact, result
 
@@ -482,11 +482,28 @@ def _normalize_test_code(code: str) -> str:
     return "\n".join(fixed_lines) + "\n"
 
 
+def _advance_stage(run: Run, stage: str) -> None:
+    """Keep a verified stage once a run has succeeded.
+
+    Clicking Analyze or proposing another patch after verification should not
+    make a succeeded run look like it regressed to an earlier pipeline step.
+    """
+    current = run.current_stage or ""
+    if current.startswith("verification:") and run.status == "succeeded":
+        return
+    run.current_stage = stage
+
+
 def unified_diff(original: str, patched: str) -> str:
+    # splitlines(keepends=True) leaves the final line without "\n" when the
+    # source has no trailing newline, which concatenates the "-" and "+" lines
+    # in the rendered diff. Normalise so every diff line is its own row.
+    original_lines = [f"{line}\n" for line in original.splitlines()]
+    patched_lines = [f"{line}\n" for line in patched.splitlines()]
     return "".join(
         difflib.unified_diff(
-            original.splitlines(keepends=True),
-            patched.splitlines(keepends=True),
+            original_lines,
+            patched_lines,
             fromfile="original.py",
             tofile="patched.py",
         )

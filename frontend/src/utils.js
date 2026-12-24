@@ -133,6 +133,67 @@ export function shortId(value) {
   return text.length > 8 ? text.slice(0, 8) : text;
 }
 
+/* ---------------------------------------------------------- display labels */
+
+const PROVIDER_LABELS = {
+  ollama: "Ollama",
+  gemini: "Gemini",
+  groq: "Groq",
+};
+
+const BACKEND_LABELS = {
+  docker: "Docker",
+  paizaio: "PaizaIO",
+  wandbox: "Wandbox",
+};
+
+const TASK_LABELS = {
+  rca: "Root cause",
+  repair: "Patch repair",
+  test_gen: "Test generation",
+  review: "Code review",
+  solve: "Auto-fix",
+  explain: "Explanation",
+};
+
+const STAGE_LABELS = {
+  rca: "Root cause analyzed",
+  patch_proposed: "Patch proposed",
+  tests_generated: "Tests generated",
+  "verification:verified": "Patch verified",
+  "verification:partial": "Partially verified",
+  "verification:failed": "Verification failed",
+  "verification:unverified": "Awaiting verification",
+  "executed:passed": "Code executed",
+  "executed:failed": "Execution failed",
+  "executed:error": "Execution error",
+  "executed:timeout": "Execution timed out",
+  "executed:ambiguous": "Execution finished",
+};
+
+export function formatProvider(value) {
+  const key = String(value || "").toLowerCase();
+  return PROVIDER_LABELS[key] || humanize(value || "Unknown");
+}
+
+export function formatBackend(value) {
+  const key = String(value || "").toLowerCase();
+  return BACKEND_LABELS[key] || humanize(value || "Unknown");
+}
+
+export function formatTask(value) {
+  const key = String(value || "").toLowerCase();
+  return TASK_LABELS[key] || humanize(value || "Unknown");
+}
+
+export function stageLabel(stage) {
+  if (!stage) return "Not started";
+  const text = String(stage);
+  if (STAGE_LABELS[text]) return STAGE_LABELS[text];
+  if (text.startsWith("executed:")) return "Code executed";
+  return humanize(text.replace(/:/g, " "));
+}
+
 /* ------------------------------------------------------------------- tones */
 
 export function toneForRunStatus(status) {
@@ -326,6 +387,109 @@ export function summarizePayload(payload) {
     .join(" · ");
 }
 
+function executionEventSummary(payload) {
+  const parts = [];
+  if (payload.tests_run != null) {
+    parts.push(`${payload.tests_passed ?? 0}/${payload.tests_run} tests passed`);
+  }
+  if (payload.exit_code != null) parts.push(`exit code ${payload.exit_code}`);
+  if (payload.backend) parts.push(formatBackend(payload.backend));
+  if (parts.length === 0 && payload.reason) parts.push(truncate(payload.reason, 110));
+  return parts.join(" · ");
+}
+
+// Human-readable label + summary for an audit event. Raw event names and
+// payload keys stay available in the DOM title for debugging.
+export function eventDisplay(event) {
+  const type = String(event?.event_type || "");
+  const payload =
+    event?.payload && typeof event.payload === "object" && !Array.isArray(event.payload)
+      ? event.payload
+      : {};
+
+  switch (type) {
+    case "run.queued":
+      return { title: "Run queued", summary: payload.goal ? `Goal: ${truncate(payload.goal, 110)}` : "" };
+    case "run.running":
+      return {
+        title:
+          payload.reason === "sandbox_execution_started" ? "Code execution started" : "Run started",
+        summary: "",
+      };
+    case "run.failed": {
+      const reason = String(payload.reason || "");
+      const reasons = {
+        verdict_failed: "Tests did not pass",
+        verdict_error: "Execution error",
+        verdict_timeout: "Execution timed out",
+        verdict_ambiguous: "Result was ambiguous",
+        solve_failed: "No verified patch found",
+        solve_partial: "Patch only partially verified",
+        verification_failed: "Patch did not pass verification",
+        sandbox_timed_out: "Sandbox execution timed out",
+      };
+      return {
+        title: "Run failed",
+        summary: reasons[reason] || (reason ? humanize(reason.replace(/_/g, " ")) : ""),
+      };
+    }
+    case "run.succeeded":
+      return { title: "Run succeeded", summary: "" };
+    case "run.cancelled":
+      return { title: "Run cancelled", summary: "" };
+    case "verdict.passed":
+      return { title: "Execution passed", summary: executionEventSummary(payload) };
+    case "verdict.failed":
+      return { title: "Execution failed", summary: executionEventSummary(payload) };
+    case "verdict.timeout":
+      return { title: "Execution timed out", summary: executionEventSummary(payload) };
+    case "verdict.error":
+      return { title: "Execution error", summary: executionEventSummary(payload) };
+    case "verdict.ambiguous":
+      return { title: "Execution finished with warnings", summary: executionEventSummary(payload) };
+    case "verification.verified":
+      return { title: "Patch verified", summary: payload.summary || "" };
+    case "verification.partial":
+      return { title: "Patch partially verified", summary: payload.summary || "" };
+    case "verification.failed":
+      return { title: "Verification failed", summary: payload.summary || "" };
+    case "verification.unverified":
+      return { title: "Patch unverified", summary: payload.summary || "" };
+    case "ai.rca":
+      return {
+        title: "Root-cause analysis completed",
+        summary: payload.root_cause ? truncate(payload.root_cause, 130) : "",
+      };
+    case "ai.patch":
+      return {
+        title: "Patch proposed",
+        summary:
+          Array.isArray(payload.changes) && payload.changes.length
+            ? truncate(payload.changes.join("; "), 130)
+            : payload.risk
+              ? `Risk: ${humanize(payload.risk)}`
+              : "",
+      };
+    case "ai.tests":
+      return {
+        title: "Tests generated",
+        summary: payload.count ? `${payload.count} generated test${payload.count === 1 ? "" : "s"}` : "",
+      };
+    case "ai.review":
+      return {
+        title: "Patch reviewed",
+        summary: payload.risk ? `Risk: ${humanize(payload.risk)}` : "",
+      };
+    case "security.scan":
+      return {
+        title: "Security scan completed",
+        summary: `${payload.finding_count ?? 0} finding${payload.finding_count === 1 ? "" : "s"} · ${payload.high_severity_count ?? 0} high severity`,
+      };
+    default:
+      return { title: humanize(type || "Event"), summary: summarizePayload(payload) };
+  }
+}
+
 function compactValue(value) {
   if (value === null || value === undefined) return "null";
   if (typeof value === "string") return value.length > 64 ? `${value.slice(0, 61)}…` : value;
@@ -345,11 +509,33 @@ function compactValue(value) {
   return truncate(json || "", 64);
 }
 
+// Split unified diff text into lines, recovering old artifacts where a missing
+// trailing newline concatenated a "-" line and the following "+" line.
+export function normalizeDiffLines(diff) {
+  if (typeof diff !== "string" || !diff) return [];
+  const out = [];
+  for (const rawLine of diff.replace(/\n+$/, "").split("\n")) {
+    if (rawLine.startsWith("-") && !rawLine.startsWith("---")) {
+      const re = /\+(?=\s{2,}|\t|(?:def|class|import|from|return|if|for|while)\s)/g;
+      let match;
+      let splitIndex = -1;
+      while ((match = re.exec(rawLine))) splitIndex = match.index;
+      if (splitIndex > 0) {
+        out.push(rawLine.slice(0, splitIndex));
+        out.push(rawLine.slice(splitIndex));
+        continue;
+      }
+    }
+    out.push(rawLine);
+  }
+  return out;
+}
+
 export function diffStats(diff) {
   if (typeof diff !== "string" || !diff) return { added: 0, removed: 0 };
   let added = 0;
   let removed = 0;
-  for (const line of diff.split("\n")) {
+  for (const line of normalizeDiffLines(diff)) {
     if (line.startsWith("+++") || line.startsWith("---")) continue;
     if (line.startsWith("+")) added += 1;
     else if (line.startsWith("-")) removed += 1;
@@ -407,19 +593,31 @@ export function describeAiStatus(modelStatus) {
     return { tone: "red", text: "AI status unavailable" };
   }
   const data = modelStatus.data;
-  const active = data.active_provider || "unknown";
-  const policy = data.tenant?.ai_policy || "local_only";
+  const activeRaw = data.active_provider || "unknown";
+  const active = formatProvider(activeRaw);
+  const policy = formatPolicy(data.tenant?.ai_policy || "local_only");
   const ollama = data.providers?.ollama || {};
-  if (active === "ollama") {
+  if (activeRaw === "ollama") {
     if (!ollama.reachable) {
-      return { tone: "red", text: `ollama offline · ${humanize(policy)}` };
+      return { tone: "red", text: `${active} offline · ${policy}` };
     }
     if (!ollama.model_installed) {
-      return { tone: "amber", text: `ollama model missing · ${humanize(policy)}` };
+      return { tone: "amber", text: `${active} model missing · ${policy}` };
     }
-    return { tone: "green", text: `ollama ready · ${humanize(policy)}` };
+    return { tone: "green", text: `${active} ready · ${policy}` };
   }
-  return { tone: "blue", text: `${active} · ${humanize(policy)}` };
+  return { tone: "blue", text: `${active} · ${policy}` };
+}
+
+export function formatPolicy(policy) {
+  switch (String(policy || "").toLowerCase()) {
+    case "local_only":
+      return "Local only";
+    case "external_allowed":
+      return "External allowed";
+    default:
+      return humanize(policy || "Unknown");
+  }
 }
 
 /* ------------------------------------------------ action request payloads */

@@ -7,7 +7,11 @@ from typing import Any
 from fastapi.testclient import TestClient
 
 from codepilot_ai.api.routes import ai as ai_routes
-from codepilot_ai.application.ai_workflows import _normalize_test_code
+from codepilot_ai.application.ai_workflows import (
+    _advance_stage,
+    _normalize_test_code,
+    unified_diff,
+)
 from codepilot_ai.application.model_errors import ProviderResult
 from codepilot_ai.application.model_gateway import ModelGateway
 from codepilot_ai.application.verification import VerificationCheck, VerificationReport
@@ -116,7 +120,7 @@ def test_ai_workflow_endpoints_persist_artifacts_and_events(
     assert patch.status_code == 200, patch.text
     patch_body = patch.json()
     assert "return gcd(b, a % b)" in patch_body["content"]["patched_code"]
-    assert "+    return gcd(b, a % b)" in patch_body["content"]["diff"]
+    assert "-    return gcd(a % b, b)\n+    return gcd(b, a % b)" in patch_body["content"]["diff"]
 
     tests = client.post(f"/api/v1/runs/{run_id}/generate-tests", headers=auth_headers)
     assert tests.status_code == 200, tests.text
@@ -216,6 +220,24 @@ def test_verify_endpoint_persists_report_and_updates_run(
     assert any(item["kind"] == "verification" for item in artifacts)
     events = client.get(f"/api/v1/runs/{run_id}/events", headers=auth_headers).json()
     assert any(item["event_type"] == "verification.verified" for item in events)
+
+
+def test_unified_diff_keeps_changed_lines_on_separate_rows() -> None:
+    diff = unified_diff(BUGGY, FIXED)
+    assert "-    return gcd(a % b, b)\n+    return gcd(b, a % b)\n" in diff
+    assert "-    return gcd(a % b, b)+" not in diff
+
+
+def test_advance_stage_does_not_downgrade_a_succeeded_verified_run() -> None:
+    from types import SimpleNamespace
+
+    run = SimpleNamespace(status="succeeded", current_stage="verification:verified")
+    _advance_stage(run, "rca")
+    assert run.current_stage == "verification:verified"
+
+    failed_run = SimpleNamespace(status="failed", current_stage="verification:failed")
+    _advance_stage(failed_run, "rca")
+    assert failed_run.current_stage == "rca"
 
 
 def test_normalize_generated_tests_fixes_indentation_and_fences() -> None:

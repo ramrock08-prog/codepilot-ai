@@ -4,16 +4,20 @@ import {
   checkCountChips,
   diffLineClass,
   diffStats,
+  eventDisplay,
   executionVerdict,
+  formatBackend,
   formatConfidence,
   formatFullDateTime,
   formatLatency,
   formatNumber,
+  formatProvider,
   formatSeconds,
+  formatTask,
   formatTime,
   humanize,
   iconForVerificationVerdict,
-  summarizePayload,
+  normalizeDiffLines,
   toneForCallOutcome,
   toneForCheckStatus,
   toneForConfidence,
@@ -64,13 +68,16 @@ function MetaFooter({ meta }) {
   if (!meta || typeof meta !== "object") return null;
   const bits = [];
   if (meta.provider || meta.model) {
-    bits.push({ label: "Model", value: [meta.provider, meta.model].filter(Boolean).join(" / ") });
+    bits.push({
+      label: "Model",
+      value: [meta.provider ? formatProvider(meta.provider) : null, meta.model].filter(Boolean).join(" / "),
+    });
   }
   if (meta.latency_ms != null) {
     bits.push({ label: "Latency", value: formatLatency(meta.latency_ms) });
   }
   if (meta.cached != null) {
-    bits.push({ label: "Cache", value: meta.cached ? "hit" : "miss" });
+    bits.push({ label: "Response", value: meta.cached ? "Cached" : "Fresh call" });
   }
   if (meta.input_tokens != null || meta.output_tokens != null) {
     bits.push({
@@ -78,11 +85,8 @@ function MetaFooter({ meta }) {
       value: `${formatNumber(meta.input_tokens)} in / ${formatNumber(meta.output_tokens)} out`,
     });
   }
-  if (Array.isArray(meta.attempts) && meta.attempts.length > 0) {
+  if (Array.isArray(meta.attempts) && meta.attempts.length > 1) {
     bits.push({ label: "Attempts", value: String(meta.attempts.length) });
-  }
-  if (meta.prompt_version) {
-    bits.push({ label: "Prompt", value: meta.prompt_version });
   }
   if (bits.length === 0) return null;
   return (
@@ -101,7 +105,7 @@ function DiffBlock({ diff, emptyText = "No diff available." }) {
   if (typeof diff !== "string" || !diff.trim()) {
     return <p className="muted">{emptyText}</p>;
   }
-  const lines = diff.replace(/\n+$/, "").split("\n");
+  const lines = normalizeDiffLines(diff);
   return (
     <pre className="diff-block">
       {lines.map((line, index) => {
@@ -173,7 +177,11 @@ export function ExecutionPanel({ execution }) {
           tone={testsTone}
           mono
         />
-        <Stat label="Backend" value={data.backend || "—"} mono />
+        <Stat
+          label="Sandbox backend"
+          value={data.backend ? formatBackend(data.backend) : "—"}
+          mono
+        />
         <Stat label="Execution time" value={formatSeconds(data.execution_time)} mono />
         <Stat
           label="Severity"
@@ -719,13 +727,16 @@ export function EventsTimeline({ events, error = null, loading = false, onRetry 
         {list.length > 0 ? (
           <ol className="timeline">
             {list.map((event) => {
-              const summary = summarizePayload(event?.payload);
+              const display = eventDisplay(event);
+              const rawTitle = event?.payload ? JSON.stringify(event.payload) : event?.event_type || "";
               return (
                 <li key={event?.id || `${event?.event_type}-${event?.created_at}`} className="timeline__item">
                   <span className="timeline__dot" aria-hidden="true" />
                   <div className="timeline__body">
                     <div className="timeline__top">
-                      <code className="timeline__type">{event?.event_type || "event"}</code>
+                      <span className="timeline__title" title={rawTitle}>
+                        {display.title}
+                      </span>
                       <time
                         className="timeline__time"
                         dateTime={event?.created_at || undefined}
@@ -734,7 +745,7 @@ export function EventsTimeline({ events, error = null, loading = false, onRetry 
                         {formatTime(event?.created_at)}
                       </time>
                     </div>
-                    {summary ? <p className="timeline__payload">{summary}</p> : null}
+                    {display.summary ? <p className="timeline__payload">{display.summary}</p> : null}
                   </div>
                 </li>
               );
@@ -749,7 +760,8 @@ export function EventsTimeline({ events, error = null, loading = false, onRetry 
 /* ----------------------------------------------------------- model telemetry */
 
 export function ModelTelemetry({ calls, callsState, onRefresh, currentRunId }) {
-  const list = Array.isArray(calls) ? calls : [];
+  const totalCalls = Array.isArray(calls) ? calls.length : 0;
+  const list = Array.isArray(calls) ? calls.slice(0, 8) : [];
   const loading = Boolean(callsState?.loading);
   const error = callsState?.error || null;
 
@@ -815,6 +827,10 @@ export function ModelTelemetry({ calls, callsState, onRefresh, currentRunId }) {
           </p>
         ) : null}
 
+        {totalCalls > list.length ? (
+          <p className="inline-note">Showing the latest {list.length} of {totalCalls} calls.</p>
+        ) : null}
+
         {list.length > 0 ? (
           <div className="table-scroll">
             <table className="data-table telemetry-table">
@@ -833,24 +849,31 @@ export function ModelTelemetry({ calls, callsState, onRefresh, currentRunId }) {
                   return (
                     <tr key={call?.id || `${call?.task}-${call?.created_at}`} className={isCurrentRun ? "row--current" : ""}>
                       <td>
-                        <span className="chip chip--slate">{humanize(call?.task || "unknown")}</span>
+                        <span className="chip chip--slate">{formatTask(call?.task || "unknown")}</span>
                       </td>
                       <td>
                         <div className="cell-stack">
-                          <span>{call?.provider || "—"}</span>
+                          <span>{formatProvider(call?.provider || "—")}</span>
                           <span className="cell-sub">{call?.model || "—"}</span>
                         </div>
                       </td>
                       <td className="mono nowrap">
-                        {formatNumber(call?.input_tokens)} / {formatNumber(call?.output_tokens)}
+                        {call?.cached
+                          ? "—"
+                          : `${formatNumber(call?.input_tokens)} / ${formatNumber(call?.output_tokens)}`}
                       </td>
-                      <td className="mono nowrap">{formatLatency(call?.latency_ms)}</td>
+                      <td className="mono nowrap">
+                        {call?.cached ? "—" : formatLatency(call?.latency_ms)}
+                      </td>
                       <td>
                         <div className="cell-inline">
-                          <span className={`pill pill--${toneForCallOutcome(call?.outcome)}`}>
-                            {humanize(call?.outcome || "unknown")}
+                          <span
+                            className={`pill pill--${
+                              call?.cached ? "blue" : toneForCallOutcome(call?.outcome)
+                            }`}
+                          >
+                            {call?.cached ? "Cached" : humanize(call?.outcome || "unknown")}
                           </span>
-                          {call?.cached ? <span className="chip chip--blue">cached</span> : null}
                           {isCurrentRun ? <span className="cell-sub">this run</span> : null}
                         </div>
                         {call?.error ? (

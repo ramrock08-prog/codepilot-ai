@@ -174,7 +174,13 @@ async def execute_sandbox(
             reason=f"verdict_{verdict.verdict.value}",
         )
     else:
-        run.current_stage = f"executed:{verdict.verdict.value}"
+        # Keep a verified stage on an already-succeeded run when the user
+        # re-runs edited code; the execution panel still shows the new evidence.
+        if not (
+            (run.current_stage or "").startswith("verification:")
+            and run.status == RunStatus.SUCCEEDED.value
+        ):
+            run.current_stage = f"executed:{verdict.verdict.value}"
         await session.commit()
 
     return result

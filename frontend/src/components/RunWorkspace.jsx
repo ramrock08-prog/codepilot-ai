@@ -13,7 +13,15 @@ import {
   TestsPanel,
   VerificationPanel,
 } from "./panels.jsx";
-import { formatDateTime, formatFullDateTime, humanize, latestArtifact, toneForRunStatus } from "../utils.js";
+import {
+  formatDateTime,
+  formatFullDateTime,
+  humanize,
+  latestArtifact,
+  shortId,
+  stageLabel,
+  toneForRunStatus,
+} from "../utils.js";
 
 const ACTIONS = [
   {
@@ -151,17 +159,16 @@ export default function RunWorkspace({
             </span>
             <span className="meta-item">
               <Icon name="activity" size={13} />
-              Stage: <code className="inline-code">{run.current_stage || "—"}</code>
+              Stage: <span className="stage-label">{stageLabel(run.current_stage)}</span>
             </span>
-            <span className="meta-item">Version {run.version ?? "—"}</span>
             <span className="meta-item">
               <Icon name="clock" size={13} />
               <time dateTime={run.created_at || undefined} title={formatFullDateTime(run.created_at)}>
                 {formatDateTime(run.created_at)}
               </time>
             </span>
-            <span className="meta-item meta-item--id">
-              Run ID <code className="inline-code run-id">{run.id}</code>
+            <span className="meta-item meta-item--id" title={run.id}>
+              Run ID <code className="inline-code run-id">{shortId(run.id)}</code>
             </span>
           </div>
         </div>
@@ -192,8 +199,8 @@ export default function RunWorkspace({
           <div>
             <h2 className="section-title">Code under test</h2>
             <p className="section-sub">
-              Edit the working copy. Actions use this editor content unless noted; AI tasks are
-              grounded in the saved run and its latest artifacts.
+              Edit the working copy here. Every action runs against this code and tests; AI steps
+              use the supplied execution evidence.
             </p>
           </div>
         </div>
@@ -225,7 +232,7 @@ export default function RunWorkspace({
           />
           <CodeEditor
             label="Tests"
-            hint="plain assert functions using `solution`"
+            hint="plain assert tests using solution"
             value={testCode}
             onChange={onTestChange}
             placeholder="Define test_* functions that call solution.<fn>(…)"
@@ -296,10 +303,8 @@ export default function RunWorkspace({
             </>
           ) : (
             <span>
-              Auto-fix tries up to 2 patch-and-verify attempts until the patch is verified. Verify
-              checks the latest patch (or your edited source) plus the latest generated tests.
-              Security scan inspects your edited source, or the latest patch if the editor still
-              holds the original code.
+              Auto-fix patches and verifies against your tests (up to 2 attempts). Hover any action
+              for details.
             </span>
           )}
         </p>
@@ -308,7 +313,7 @@ export default function RunWorkspace({
       <section className="results" aria-label="Run results">
         <div className="results__head">
           <h2 className="section-title">Results</h2>
-          <span className="results__hint">Latest artifact of each kind is shown</span>
+          <span className="results__hint">Latest result for each step</span>
         </div>
 
         {hasResults ? (
@@ -343,8 +348,8 @@ export default function RunWorkspace({
               <p>
                 Click <strong>Auto-fix &amp; verify</strong> to patch and verify this run
                 automatically, <strong>Run code</strong> to execute the editors in the sandbox, or
-                start with <strong>Analyze with AI</strong>. Panels appear here as artifacts are
-                produced.
+                start with <strong>Analyze with AI</strong>. Results appear here as each step
+                completes.
               </p>
             </div>
           </div>
