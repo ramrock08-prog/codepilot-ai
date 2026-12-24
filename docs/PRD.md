@@ -3,7 +3,7 @@
 - **Status:** Draft v0 (Phase 0) - approved scope pending owner review
 - **Date:** 2026-12-18
 - **Owner:** Ram Charan
-- **Related:** [Competitive Analysis](COMPETITIVE_ANALYSIS.md), [Architecture](ARCHITECTURE.md), [Threat Model](THREAT_MODEL.md), [API Documentation](API_DOCUMENTATION.md), [Benchmark v0](../benchmark/README.md)
+- **Related:** [Competitive Analysis](COMPETITIVE_ANALYSIS.md), [Architecture](ARCHITECTURE.md), [Threat Model](THREAT_MODEL.md), [API Documentation](API_DOCUMENTATION.md), [Benchmark v0](../benchmark/v0/quixbugs/README.md)
 
 ## 1. Summary
 

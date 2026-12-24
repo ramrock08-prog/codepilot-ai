@@ -135,9 +135,9 @@ Open until measured or implemented (not assumed):
 - **Dedicated reviewer role:** the `strict` approval policy covers separation of duties for now; revisit if enterprise tenants ask for more granular review rules.
 - **Search technology:** PostgreSQL full-text search first; `pgvector` only if retrieval evaluations justify it.
 
-## 11. Implementation status (end of Phase 1)
+## 11. Implementation phases
 
-Nothing in this repository is implemented yet. Each planned control has an owning phase; threat-model controls are verified at their phase gates.
+Phases 0-14 are implemented at MVP/demo level as of 2026-12-25. Per-phase status, evidence and limitations are tracked in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Tier 1 gVisor remains configuration-only and Tier 2 microVM isolation is not implemented.
 
 | Area | Design source | Implementation phase |
 |---|---|---|
@@ -159,4 +159,4 @@ Nothing in this repository is implemented yet. Each planned control has an ownin
 
 ## 10. Environment constraints
 
-Development runs on Windows with WSL2 Ubuntu 24.04 and Docker Engine inside WSL2. The WSL virtual disk, Docker data and project live on the F: drive. The machine has 16 GB RAM and a 4 GB VRAM GPU, so local models must be small and quantised; external providers are optional and policy-controlled.
+Development was validated on Windows with WSL2 Ubuntu 24.04 and Docker Engine inside WSL2. The benchmark machine had a 4 GB VRAM GPU, so local models must be small and quantised; external providers are optional and policy-controlled.

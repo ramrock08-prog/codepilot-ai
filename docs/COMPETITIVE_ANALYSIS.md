@@ -3,7 +3,7 @@
 - **Status:** Phase 0 research, draft v1
 - **Research date:** 2026-12-18 (all sources accessed on this date unless stated)
 - **Owner:** Ram Charan
-- **Related:** [PRD](PRD.md), [Architecture](ARCHITECTURE.md), [Benchmark v0](../benchmark/README.md)
+- **Related:** [PRD](PRD.md), [Architecture](ARCHITECTURE.md), [Benchmark v0](../benchmark/v0/quixbugs/README.md)
 
 ## 1. Method and limitations
 

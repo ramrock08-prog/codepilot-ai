@@ -43,18 +43,20 @@ Per-task outcome (llama3.2): solved `bitcount`, `gcd`, `get_factors`; wrong
 
 ## Reproduce
 
-```powershell
+```bash
 # Local Ollama
-.\.venv\Scripts\python.exe scripts\run_benchmark.py --provider ollama --model llama3.2:latest --limit 10
+python scripts/run_benchmark.py --provider ollama --model llama3.2:latest --limit 10
 
 # Gemini (external; key via env, never committed)
-$env:CODEPILOT_GEMINI_API_KEY = "<your-key>"
-.\.venv\Scripts\python.exe scripts\run_benchmark.py --provider gemini --model gemini-3.5-flash-lite --limit 10
+CODEPILOT_GEMINI_API_KEY="<your-key>" python scripts/run_benchmark.py --provider gemini --model gemini-3.5-flash-lite --limit 10
 
 # Groq (when a valid key is available)
-$env:CODEPILOT_GROQ_API_KEY = "<your-key>"
-.\.venv\Scripts\python.exe scripts\run_benchmark.py --provider groq --model llama-3.3-70b-versatile --limit 10
+CODEPILOT_GROQ_API_KEY="<your-key>" python scripts/run_benchmark.py --provider groq --model llama-3.3-70b-versatile --limit 10
 ```
+
+On Windows PowerShell set the key first with
+`$env:CODEPILOT_GEMINI_API_KEY = "<your-key>"` (or `CODEPILOT_GROQ_API_KEY`) and
+run the same `python scripts/run_benchmark.py ...` command.
 
 ## Harness notes and limitations
 

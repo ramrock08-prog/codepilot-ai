@@ -4,6 +4,11 @@
 - **Base path:** `/api/v1`
 - **Related:** [ADR-002](adr/0002-postgres-source-of-truth-and-outbox.md), [ADR-005](adr/0005-evidence-and-verification-model.md), [Database Design](DATABASE_DESIGN.md)
 
+> **Implementation note:** The authentication, approval, snapshot, and SSE
+> sections below describe the target contract. The currently implemented API
+> uses a static bearer key (`CODEPILOT_API_KEY`) plus tenant headers and exposes
+> the routes listed in section 12.
+
 This document defines the HTTP contract between the dashboard/CLI and the control plane. It is intentionally small: only what the first vertical slice needs, with explicit extension points.
 
 ## 1. Conventions
